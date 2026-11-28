@@ -6,7 +6,7 @@
 
 # nagara_ecs_bench — Cross-Framework Rust ECS Benchmarks
 
-Standalone, reproducible benchmark suite comparing [`nagara_ecs`](https://github.com/EgorLin/nagara_ecs) (`0.1.0`) against `hecs`, `bevy_ecs`, `shipyard`, and `flecs_ecs`. All frameworks are installed automatically via Cargo.
+Standalone, reproducible benchmark suite comparing [`nagara_ecs`](https://github.com/EgorLin/nagara_ecs) (`0.1.0`) against [`hecs`](https://github.com/Ralith/hecs), [`bevy_ecs`](https://github.com/bevyengine/bevy), [`shipyard`](https://github.com/leudz/shipyard), and [`flecs_ecs`](https://github.com/Indra-db/Flecs-Rust). All frameworks are installed automatically via Cargo.
 
 ## Table of Contents
 
