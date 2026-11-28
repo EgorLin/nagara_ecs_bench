@@ -87,15 +87,47 @@ fn rustc_version() -> String {
 }
 
 fn cpu_model() -> String {
-    std::fs::read_to_string("/proc/cpuinfo")
-        .ok()
-        .and_then(|s| {
-            s.lines()
-                .find(|l| l.starts_with("model name"))
-                .and_then(|l| l.split(':').nth(1))
+    #[cfg(target_os = "linux")]
+    {
+        if let Ok(s) = std::fs::read_to_string("/proc/cpuinfo") {
+            for key in ["model name", "Hardware"] {
+                if let Some(model) = s
+                    .lines()
+                    .find(|l| l.starts_with(key))
+                    .and_then(|l| l.split(':').nth(1))
+                    .map(|v| v.trim().to_string())
+                    .filter(|v| !v.is_empty())
+                {
+                    return model;
+                }
+            }
+        }
+    }
+    #[cfg(target_os = "macos")]
+    {
+        for key in ["machdep.cpu.brand_string", "hw.model"] {
+            if let Some(model) = std::process::Command::new("sysctl")
+                .args(["-n", key])
+                .output()
+                .ok()
+                .and_then(|o| String::from_utf8(o.stdout).ok())
                 .map(|s| s.trim().to_string())
-        })
-        .unwrap_or_else(|| "cpu unknown".into())
+                .filter(|s| !s.is_empty())
+            {
+                return model;
+            }
+        }
+    }
+    #[cfg(target_os = "windows")]
+    {
+        if let Ok(model) = std::env::var("PROCESSOR_IDENTIFIER") {
+            let trimmed = model.trim();
+            if !trimmed.is_empty() {
+                return trimmed.to_string();
+            }
+        }
+    }
+    format!("{} {}", std::env::consts::OS, std::env::consts::ARCH)
 }
 
 fn repo_commit() -> String {

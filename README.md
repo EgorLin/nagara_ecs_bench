@@ -20,30 +20,36 @@ Standalone, reproducible benchmark suite comparing [`nagara_ecs`](https://github
 
 ## Quick Start & CLI
 
+### Prerequisites
+
+- **Rust toolchain `1.95+`** (`rustup update stable`) and **Python 3** (for sweep & report scripts).
+- **C compiler + `libclang`** (required by `flecs_ecs_sys` / `bindgen`):
+  - **Debian / Ubuntu:** `sudo apt install build-essential clang libclang-dev`
+  - **Fedora:** `sudo dnf install clang clang-devel`
+  - **macOS:** `xcode-select --install`
+  - **Windows:** Visual Studio C++ Build Tools + LLVM (with `LIBCLANG_PATH` set to the LLVM `bin` directory)
+
+### Running Benchmarks
+
 ```sh
 cargo build --release
 
 # Fast probe run (3 samples, 1 warmup, 1 round)
-./target/release/nagara_ecs_bench \
+cargo run --release -- \
   --family iteration \
   --workload read_components \
   --entities 10000 \
   --components 2 \
   --protocol probe
 
-# Pinned gate run on CPU core 2
-taskset -c 2 ./target/release/nagara_ecs_bench \
-  --family mutation \
-  --entities 100000 \
-  --core 2 \
-  --csv results/mutation.csv \
-  --derived results/mutation-derived.csv
+# Full quiet-host sweep + report (works on Linux, macOS, and Windows)
+python3 scripts/run_sweep.py --report
 
-# Full quiet-host gate sweep + Markdown/CSV report + README refresh
-./scripts/run-frameworks-sweep.sh
-python3 scripts/report.py results --output results/report
-python3 scripts/generate_readme.py
+# Fast screening sweep across all 22 workloads
+python3 scripts/run_sweep.py --protocol probe --output-dir results/probe --report
 ```
+
+On Linux, `./scripts/run-frameworks-sweep.sh` runs the same 42-step sweep using `taskset` when available; refresh this README from `results/report/` with `python3 scripts/generate_readme.py`.
 
 ### CLI Options
 

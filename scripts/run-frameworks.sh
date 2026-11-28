@@ -10,10 +10,17 @@ cargo build --release
 bin=./target/release/nagara_ecs_bench
 
 mkdir -p "$(dirname "$csv")" "$(dirname "$derived")"
-taskset -c "$core" "$bin" \
-  --manifest matrix.toml \
-  --entities "$entities" \
-  --protocol gate \
-  --core "$core" \
-  --csv "$csv" \
+cmd=(
+  "$bin"
+  --manifest matrix.toml
+  --entities "$entities"
+  --protocol gate
+  --csv "$csv"
   --derived "$derived"
+)
+if command -v taskset >/dev/null 2>&1; then
+  taskset -c "$core" "${cmd[@]}" --core "$core"
+else
+  printf 'note: taskset unavailable, running unpinned\n' >&2
+  "${cmd[@]}"
+fi

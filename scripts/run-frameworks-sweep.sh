@@ -56,9 +56,11 @@ for i in "${!jobs[@]}"; do
 
   if [[ "$family" == parallel ]]; then
     label+=" unpinned"
-  else
+  elif command -v taskset >/dev/null 2>&1; then
     label+=" core=$core"
     cmd=(taskset -c "$core" "${cmd[@]}" --core "$core")
+  else
+    label+=" unpinned (taskset unavailable)"
   fi
   cmd+=(--csv "$out.csv" --derived "$out-derived.csv")
 
