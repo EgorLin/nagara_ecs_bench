@@ -10,13 +10,57 @@ Standalone, reproducible benchmark suite comparing [`nagara_ecs`](https://github
 
 ## Table of Contents
 
+- [Quick Start & CLI](#quick-start--cli)
 - [Compared Frameworks](#compared-frameworks)
 - [Leaderboards (Speed & Memory Footprint)](#leaderboards-speed--memory-footprint)
 - [Workload Families & Definitions](#workload-families--definitions)
 - [Results by Workload](#results-by-workload)
   - [Creation](#creation) · [Mutation](#mutation) · [Iteration](#iteration) · [Write](#write) · [Parallel](#parallel) · [Lookup](#lookup)
-- [Quick Start & CLI](#quick-start--cli)
 - [License](#license)
+
+## Quick Start & CLI
+
+```sh
+cargo build --release
+
+# Fast probe run (3 samples, 1 warmup, 1 round)
+./target/release/nagara_ecs_bench \
+  --family iteration \
+  --workload read_components \
+  --entities 10000 \
+  --components 2 \
+  --protocol probe
+
+# Pinned gate run on CPU core 2
+taskset -c 2 ./target/release/nagara_ecs_bench \
+  --family mutation \
+  --entities 100000 \
+  --core 2 \
+  --csv results/mutation.csv \
+  --derived results/mutation-derived.csv
+
+# Full quiet-host gate sweep + Markdown/CSV report + README refresh
+./scripts/run-frameworks-sweep.sh
+python3 scripts/report.py results --output results/report
+python3 scripts/generate_readme.py
+```
+
+### CLI Options
+
+- `--manifest <path>`: path to matrix manifest (default `matrix.toml`)
+- `--family <name>`: `creation | mutation | iteration | write | parallel | lookup`
+- `--workload <name>`: single workload inside `--family`
+- `--entities <n>`: entities per cell (default `100000`)
+- `--components <list>`: comma-separated arities (e.g. `1,2,4,8`)
+- `--types <list>`: type-count lane (e.g. `64,256,512,1024`)
+- `--layout <name>`: `dense | modular | sparse | random` (for `read_fragmented*`)
+- `--density <0.0..=1.0>`: fragmentation density (for `read_fragmented*`)
+- `--protocol <gate|probe>`: `gate` (default) or `probe`
+- `--arms <list>`: filter arms (e.g. `nagara_ecs,hecs`)
+- `--csv <path>`: write 33-column raw per-round CSV
+- `--derived <path>`: write per-cell summary CSV
+- `--core <n>`: recorded pinned core (default from `matrix.toml`)
+- `--list-workloads` / `--print-pinned-core` / `--help`
 
 ## Compared Frameworks
 
@@ -35,6 +79,20 @@ See [`matrix.toml`](matrix.toml) for capability descriptors and [`FAIRNESS.md`](
 - **Run:** `2026-11-28 13:42:42 UTC` · `checklist_revision = v1` · `commit = e6a96d8`
 - **Host:** Intel(R) Core(TM) i5-8300H CPU @ 2.30GHz (`linux x86_64`), `rustc 1.99.1 (58cf8f9c3 2026-10-13)`, `system` allocator, pinned core `2` for single-core runs
 - **Coverage:** `231` cells (`3465` raw rows), `211` gate-valid, `0` count mismatches (`20` cells flagged for instability only)
+
+### How to Read the Leaderboards
+
+- **Lanes:**
+  - `base`: standard single-threaded workloads (`T = 1` registered type set).
+  - `block`: contiguous block/slice iteration (`nagara_ecs` & `flecs` only).
+  - `types`: wide-registry scaling across `T = 64, 256, 512, 1024` distinct registered component types (`C = 2`).
+  - `types+block`: contiguous block/slice iteration across `T = 64..1024` registered types.
+  - `parallel`: multi-threaded queries across all worker threads (unpinned).
+  - `block+parallel`: multi-threaded contiguous block/slice iteration (`nagara_ecs` & `flecs` only).
+  - `types+parallel`: multi-threaded queries across `T = 64..1024` registered types.
+- **Why some cells show `—` or `n/a`:**
+  - `—`: an arm is omitted from a lane when it does not implement every workload in that group, because family leaderboards only rank the **common set of supported arms** across all valid configs in the group (for example, `iteration [base]` includes `read_changed`, which only `nagara_ecs` and `bevy_ecs` support; `block` lanes are supported only by `nagara_ecs` and `flecs`; `parallel` lanes exclude `hecs`). See [Results by Workload](#results-by-workload) to compare all 5 arms on individual workloads.
+  - `n/a`: `flecs` uses its bundled C allocator, bypassing Rust's `GlobalAlloc`, so heap allocations and live bytes are not observable and are never treated as `0`.
 
 ### Speed Leaderboard by Family & ECS (geometric mean ratio, lower is better)
 
@@ -529,50 +587,6 @@ Random-order single-entity component lookup across all `N` live entities.
 | 1,000 | 11.09 | 20.42 | **8.08** | 47.93 | 69.42 |
 | 10,000 | **12.65** | 22.77 | 13.35 | 48.45 | 77.58 |
 | 100,000 | **18.86** | 32.94 | 24.47 | 56.96 | 94.47 |
-
-## Quick Start & CLI
-
-```sh
-cargo build --release
-
-# Fast probe run (3 samples, 1 warmup, 1 round)
-./target/release/nagara_ecs_bench \
-  --family iteration \
-  --workload read_components \
-  --entities 10000 \
-  --components 2 \
-  --protocol probe
-
-# Pinned gate run on CPU core 2
-taskset -c 2 ./target/release/nagara_ecs_bench \
-  --family mutation \
-  --entities 100000 \
-  --core 2 \
-  --csv results/mutation.csv \
-  --derived results/mutation-derived.csv
-
-# Full quiet-host gate sweep + Markdown/CSV report + README refresh
-./scripts/run-frameworks-sweep.sh
-python3 scripts/report.py results --output results/report
-python3 scripts/generate_readme.py
-```
-
-### CLI Options
-
-- `--manifest <path>`: path to matrix manifest (default `matrix.toml`)
-- `--family <name>`: `creation | mutation | iteration | write | parallel | lookup`
-- `--workload <name>`: single workload inside `--family`
-- `--entities <n>`: entities per cell (default `100000`)
-- `--components <list>`: comma-separated arities (e.g. `1,2,4,8`)
-- `--types <list>`: type-count lane (e.g. `64,256,512,1024`)
-- `--layout <name>`: `dense | modular | sparse | random` (for `read_fragmented*`)
-- `--density <0.0..=1.0>`: fragmentation density (for `read_fragmented*`)
-- `--protocol <gate|probe>`: `gate` (default) or `probe`
-- `--arms <list>`: filter arms (e.g. `nagara_ecs,hecs`)
-- `--csv <path>`: write 33-column raw per-round CSV
-- `--derived <path>`: write per-cell summary CSV
-- `--core <n>`: recorded pinned core (default from `matrix.toml`)
-- `--list-workloads` / `--print-pinned-core` / `--help`
 
 ## License
 
