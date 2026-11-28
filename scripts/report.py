@@ -1269,12 +1269,12 @@ def render_report(
         return ", ".join(value if value else "(blank)" for value in values)
 
     lines: list[str] = []
-    lines.append("# Frameworks sweep report")
+    lines.append("# Benchmark sweep report")
     lines.append("")
     lines.append(f"Generated: **{generated}**")
     lines.append("")
     lines.append(
-        "This is a descriptive report of the raw `frameworks` sweep rows in this "
+        "This is a descriptive report of the raw `nagara_ecs_bench` sweep rows in this "
         "input. It does not add gate claims, run benchmarks, or compare across "
         "hosts, commits, matrix revisions, or fairness revisions."
     )
@@ -1448,11 +1448,7 @@ def render_report(
     lines.append(
         "- The raw CSV records no benchmark run timestamp. The mtime range above "
         "is file metadata, not a run window. The recorded `commit` is what the "
-        "harness wrote (engine HEAD); it does not fingerprint uncommitted files."
-    )
-    lines.append(
-        "- The subject arm is reported under the name in this data. Older files "
-        "may use the pre-rename `rutilux_ecs` name; this report preserves names."
+        "harness wrote (benchmark repo HEAD); it does not fingerprint uncommitted files."
     )
     if skipped_leaderboards:
         lines.append("")
