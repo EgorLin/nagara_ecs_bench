@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# Full cross-framework gate sweep. Run on a quiet host from the repo root:
+#   ./scripts/run-frameworks-sweep.sh
+set -euo pipefail
+
+bin=./target/release/nagara_ecs_bench
+manifest="${MANIFEST:-matrix.toml}"
+entities=(1000 10000 100000)
+families=(creation mutation iteration write lookup)
+types=64,256,512,1024
+single_core_type_lanes=(
+  creation/spawn_bundle
+  mutation/despawn_all_entities
+  iteration/read_components
+  iteration/read_components_block
+  write/write_components
+  write/write_components_block
+)
+parallel_type_lanes=(par_write_heavy par_read_heavy)
+
+jobs=()
+for n in "${entities[@]}"; do
+  for family in "${families[@]}"; do
+    jobs+=("$n/$family")
+  done
+done
+for n in "${entities[@]}"; do
+  for lane in "${single_core_type_lanes[@]}"; do
+    jobs+=("$n/$lane")
+  done
+done
+for n in "${entities[@]}"; do
+  jobs+=("$n/parallel")
+  for workload in "${parallel_type_lanes[@]}"; do
+    jobs+=("$n/parallel/$workload")
+  done
+done
+total=${#jobs[@]}
+
+cargo build --release
+core=$("$bin" --manifest "$manifest" --print-pinned-core)
+mkdir -p results
+
+for i in "${!jobs[@]}"; do
+  IFS=/ read -r n family workload <<< "${jobs[i]}"
+  step=$((i + 1))
+  label="N=$n $family"
+  out="results/sweep-$n-$family"
+  cmd=("$bin" --manifest "$manifest" --family "$family" --entities "$n" --protocol gate)
+
+  if [[ -n "$workload" ]]; then
+    label+="/$workload types=$types"
+    out="results/sweep-$n-t-$workload"
+    cmd+=(--workload "$workload" --components 2 --types "$types")
+  fi
+
+  if [[ "$family" == parallel ]]; then
+    label+=" unpinned"
+  else
+    label+=" core=$core"
+    cmd=(taskset -c "$core" "${cmd[@]}" --core "$core")
+  fi
+  cmd+=(--csv "$out.csv" --derived "$out-derived.csv")
+
+  printf '[%d/%d] %s\n' "$step" "$total" "$label" >&2
+  "${cmd[@]}" || {
+    status=$?
+    printf '[%d/%d] FAILED (exit %d): %s\n' "$step" "$total" "$status" "$label" >&2
+    exit "$status"
+  }
+done
+
+printf 'Completed %d runs. CSVs: results/sweep-*.csv\n' "$total" >&2

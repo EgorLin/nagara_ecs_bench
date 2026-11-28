@@ -1,0 +1,1031 @@
+use super::common::*;
+
+pub(super) mod nagara_arm {
+    use super::*;
+    use nagara_ecs::{
+        Changed, Entity, Query, TrackMask, Without, World, WorldBuilder, WorldConfig, query,
+    };
+
+    pub(in crate::harness::adapters) fn entry_set(world: &mut World, id: Entity, k: usize, i: usize) {
+        let mut entry = world.entity_mut(id).expect("live entity");
+        match k {
+            0 => { entry.set(C0(value(i, 0))); }
+            1 => { entry.set(C1(value(i, 1))); }
+            2 => { entry.set(C2(value(i, 2))); }
+            3 => { entry.set(C3(value(i, 3))); }
+            4 => { entry.set(C4(value(i, 4))); }
+            5 => { entry.set(C5(value(i, 5))); }
+            6 => { entry.set(C6(value(i, 6))); }
+            7 => { entry.set(C7(value(i, 7))); }
+            _ => unreachable!("component index outside C0..C7"),
+        }
+    }
+
+    pub(in crate::harness::adapters) fn entry_delete(world: &mut World, id: Entity, k: usize) {
+        let mut entry = world.entity_mut(id).expect("live entity");
+        match k {
+            0 => { entry.delete::<C0>(); }
+            1 => { entry.delete::<C1>(); }
+            2 => { entry.delete::<C2>(); }
+            3 => { entry.delete::<C3>(); }
+            4 => { entry.delete::<C4>(); }
+            5 => { entry.delete::<C5>(); }
+            6 => { entry.delete::<C6>(); }
+            7 => { entry.delete::<C7>(); }
+            _ => unreachable!("component index outside C0..C7"),
+        }
+    }
+
+    pub(in crate::harness::adapters) fn entry_read_c0(world: &World, id: Entity) -> Option<[f32; 2]> {
+        world.entity(id)?.get::<C0>().map(|c| c.0)
+    }
+
+    pub(in crate::harness::adapters) enum Prepared {
+        None,
+        Read(Query<()>),
+        ReadFiltered(Query<Without<C2>>),
+        ReadChanged(Query<Changed<C0>>),
+        Write(Query<()>),
+        Unused(Query<()>),
+        Multi(Box<MultiPrepared>),
+    }
+
+    pub(in crate::harness::adapters) struct MultiPrepared {
+        c0: Query<()>,
+        c1: Query<()>,
+        both: Query<()>,
+    }
+
+    pub struct Fixture {
+        pub world: World,
+        pub entities: Vec<Entity>,
+        pub order: Vec<usize>,
+        prepared: Prepared,
+        /// Reduction captured by the timed C=2 read arm, for the untimed observer.
+        read_sum: Option<f64>,
+    }
+
+    pub struct B;
+
+    /// Test-only: overwrite one scoped component field in the actual world.
+    /// Used to prove the observer digest covers each field; not part of the
+    /// timed path.
+    #[cfg(test)]
+    pub(crate) fn overwrite_scope_field(
+        fx: &mut Fixture,
+        entity: usize,
+        component: usize,
+        field: usize,
+        value: f32,
+    ) {
+        let e = fx.entities[entity];
+        let mut entry = fx.world.entity_mut(e).unwrap();
+        match component {
+            0 => {
+                let mut c = *entry.read::<C0>();
+                c.0[field] = value;
+                entry.set(c);
+            }
+            1 => {
+                let mut c = *entry.read::<C1>();
+                c.0[field] = value;
+                entry.set(c);
+            }
+            _ => unreachable!("scoped component index"),
+        }
+    }
+
+    /// Builds the standard-lane world with exactly the component prefix the
+    /// workload writes. Schema registration is untimed setup; the timed loops
+    /// only operate on already-declared types.
+    pub(in crate::harness::adapters) fn configured_world(n: usize, components: usize) -> World {
+        standard_schema(
+            World::builder().config(WorldConfig {
+                entity_capacity: capacity_for(n),
+                base_clusters: 1,
+            }),
+            components,
+        )
+        .build()
+    }
+
+    pub(in crate::harness::adapters) fn standard_schema(builder: WorldBuilder, components: usize) -> WorldBuilder {
+        match components {
+            0 => builder,
+            1 => builder.types::<C0>(),
+            2 => builder.types::<(C0, C1)>(),
+            3 => builder.types::<(C0, C1, C2)>(),
+            4 => builder.types::<(C0, C1, C2, C3)>(),
+            5 => builder.types::<(C0, C1, C2, C3, C4)>(),
+            6 => builder.types::<(C0, C1, C2, C3, C4, C5)>(),
+            7 => builder.types::<(C0, C1, C2, C3, C4, C5, C6)>(),
+            8 => builder.types::<(C0, C1, C2, C3, C4, C5, C6, C7)>(),
+            _ => unreachable!("standard schema supports 0..=8 components"),
+        }
+    }
+
+    pub(in crate::harness::adapters) fn prepare(world: &mut World, kind: WorkloadKind, components: usize) -> Prepared {
+        let mut q = query::<()>();
+        match kind {
+            K::ReadComponents | K::ReadComponentsBlock | K::ParReadHeavy => match components {
+                1 => {
+                    let _ = q.iter::<&C0>(world).next();
+                    Prepared::Read(q)
+                }
+                2 => {
+                    let _ = q.iter::<(&C0, &C1)>(world).next();
+                    Prepared::Read(q)
+                }
+                4 => {
+                    let _ = q.iter::<(&C0, &C1, &C2, &C3)>(world).next();
+                    Prepared::Read(q)
+                }
+                8 => {
+                    let _ = q.iter::<(&C0, &C1, &C2, &C3, &C4, &C5, &C6, &C7)>(world).next();
+                    Prepared::Read(q)
+                }
+                _ => Prepared::None,
+            },
+            K::ReadFragmented | K::ReadFragmentedBlock => {
+                let _ = q.iter::<(&C0, &C1)>(world).next();
+                Prepared::Read(q)
+            }
+            K::ReadFiltered => {
+                let mut q = query::<Without<C2>>();
+                let _ = q.iter::<(&C0, &C1)>(world).next();
+                Prepared::ReadFiltered(q)
+            }
+            K::ReadChanged => {
+                let mut q = query::<Changed<C0>>();
+                let _ = q.iter::<(&C0, &C1)>(world).next();
+                Prepared::ReadChanged(q)
+            }
+            K::WriteComponents => match components {
+                2 => {
+                    let _ = q.iter_mut::<(&mut C0, &C1)>(world).next();
+                    Prepared::Write(q)
+                }
+                4 => {
+                    let _ = q.iter_mut::<(&mut C0, &C1, &C2, &C3)>(world).next();
+                    Prepared::Write(q)
+                }
+                8 => {
+                    let _ = q.iter_mut::<(&mut C0, &C1, &C2, &C3, &C4, &C5, &C6, &C7)>(world).next();
+                    Prepared::Write(q)
+                }
+                _ => Prepared::None,
+            },
+            K::WriteComponentsBlock | K::ParWriteComponents | K::ParWriteHeavy | K::ParWriteHeavyBlock => {
+                let _ = q.iter_mut::<(&mut C0, &C1)>(world).next();
+                Prepared::Write(q)
+            }
+            K::UnusedQuery => {
+                let _ = q.iter::<(&C0, &C7)>(world).next();
+                Prepared::Unused(q)
+            }
+            K::MultiQuery => {
+                let mut c0 = query::<()>();
+                let mut c1 = query::<()>();
+                let mut both = query::<()>();
+                let _ = c0.iter::<&C0>(world).next();
+                let _ = c1.iter::<&C1>(world).next();
+                let _ = both.iter::<(&C0, &C1)>(world).next();
+                Prepared::Multi(Box::new(MultiPrepared { c0, c1, both }))
+            }
+            _ => Prepared::None,
+        }
+    }
+
+    impl Backend for B {
+        type Fixture = Fixture;
+        const NAME: &'static str = "nagara_ecs";
+
+        fn setup(spec: &FixtureSpec) -> Fixture {
+            let mut world =
+                configured_world(spec.entities.max(spec.capacity), spec.world_components());
+            if spec.kind == K::ReadChanged {
+                world.track::<C0>(TrackMask::CHANGED);
+                world.begin_step();
+            }
+            let mut entities = Vec::with_capacity(spec.entities);
+            if spec.entities_only() {
+                for _ in 0..spec.entities {
+                    entities.push(world.spawn_id(()));
+                }
+            } else if spec.builds_entities() {
+                for i in 0..spec.entities {
+                    let e = if spec.kind == K::ReadFiltered {
+                        if filtered_has_decoy(i) {
+                            world.spawn_id((C0(value(i, 0)), C1(value(i, 1)), C2(value(i, 2))))
+                        } else {
+                            world.spawn_id((C0(value(i, 0)), C1(value(i, 1))))
+                        }
+                    } else {
+                        spawn_fixture(
+                            &mut world,
+                            i,
+                            spec.world_components(),
+                            spec.layout,
+                            spec.density,
+                        )
+                    };
+                    entities.push(e);
+                }
+            }
+            if spec.kind == K::ReadChanged {
+                world.end_step();
+                world.begin_step();
+                for (i, &e) in entities.iter().enumerate() {
+                    if changed_block_hit(i) {
+                        world
+                            .entity_mut(e)
+                            .unwrap()
+                            .get_mut::<C0>()
+                            .unwrap()
+                            .0[0] += 1.0;
+                    }
+                }
+                world.end_step();
+            }
+            let order = if spec.shuffle() {
+                shuffled(spec.entities)
+            } else {
+                Vec::new()
+            };
+            let prepared = prepare(&mut world, spec.kind, spec.components);
+            Fixture {
+                world,
+                entities,
+                order,
+                prepared,
+                read_sum: None,
+            }
+        }
+
+        fn supports(spec: &FixtureSpec) -> bool {
+            match spec.kind {
+                K::SpawnEmpty => true,
+                K::SpawnBundle
+                | K::SpawnBatch
+                | K::AddComponents
+                | K::RemoveComponents
+                | K::AddRemoveC2
+                | K::DespawnAllEntities => spec.components <= 8,
+                K::ReadComponents => matches!(spec.components, 1 | 2 | 4 | 8),
+                K::ReadComponentsBlock => matches!(spec.components, 1 | 2),
+                K::ReadFragmented
+                | K::ReadFragmentedBlock
+                | K::ReadFiltered
+                | K::ReadChanged
+                | K::WriteComponentsBlock => spec.components == 2,
+                K::ParWriteComponents
+                | K::ParWriteHeavy
+                | K::ParWriteHeavyBlock
+                | K::ParReadHeavy => spec.components == 2,
+                K::WriteComponents => matches!(spec.components, 2 | 4 | 8),
+                K::UnusedQuery | K::MultiQuery | K::RandomEntityGet => true,
+            }
+        }
+
+        fn run(fx: &mut Fixture, spec: &FixtureSpec) -> u64 {
+            let n = spec.entities;
+            let components = spec.components;
+            match spec.kind {
+                K::SpawnEmpty => {
+                    for _ in 0..n {
+                        black_box(fx.world.spawn_id(()));
+                    }
+                    n as u64
+                }
+                K::SpawnBundle => {
+                    for i in 0..n {
+                        black_box(spawn_dense(&mut fx.world, i, components));
+                    }
+                    n as u64
+                }
+                K::SpawnBatch => {
+                    match components {
+                        1 => {
+                            let ids = fx.world.spawn_batch((0..n).map(|i| (C0(value(i, 0)),)));
+                            black_box(ids);
+                        }
+                        2 => {
+                            let ids = fx
+                                .world
+                                .spawn_batch((0..n).map(|i| (C0(value(i, 0)), C1(value(i, 1)))));
+                            black_box(ids);
+                        }
+                        4 => {
+                            let ids = fx.world.spawn_batch((0..n).map(|i| {
+                                (
+                                    C0(value(i, 0)),
+                                    C1(value(i, 1)),
+                                    C2(value(i, 2)),
+                                    C3(value(i, 3)),
+                                )
+                            }));
+                            black_box(ids);
+                        }
+                        8 => {
+                            let ids = fx.world.spawn_batch((0..n).map(|i| {
+                                (
+                                    C0(value(i, 0)),
+                                    C1(value(i, 1)),
+                                    C2(value(i, 2)),
+                                    C3(value(i, 3)),
+                                    C4(value(i, 4)),
+                                    C5(value(i, 5)),
+                                    C6(value(i, 6)),
+                                    C7(value(i, 7)),
+                                )
+                            }));
+                            black_box(ids);
+                        }
+                        _ => unreachable!("nagara spawn_batch arity"),
+                    }
+                    n as u64
+                }
+                K::AddComponents => {
+                    for (i, e) in fx.entities.iter().enumerate() {
+                        for k in 0..components {
+                            add_comp(&mut fx.world, *e, k, i, spec.world_components());
+                        }
+                    }
+                    (n * components) as u64
+                }
+                K::RemoveComponents => {
+                    for e in &fx.entities {
+                        for k in 0..components {
+                            remove_comp(&mut fx.world, *e, k, spec.world_components());
+                        }
+                    }
+                    (n * components) as u64
+                }
+                K::AddRemoveC2 => {
+                    for (i, e) in fx.entities.iter().enumerate() {
+                        for k in 0..components {
+                            add_comp(&mut fx.world, *e, k, i, spec.world_components());
+                        }
+                        for k in 0..components {
+                            remove_comp(&mut fx.world, *e, k, spec.world_components());
+                        }
+                    }
+                    (n * components * 2) as u64
+                }
+                K::ReadComponents => {
+                    let mut sum = 0.0f64;
+                    let mut count = 0u64;
+                    let world = &fx.world;
+                    match (&mut fx.prepared, components) {
+                        (Prepared::Read(state), 1) => {
+                            for a in state.iter::<&C0>(world) {
+                                sum += a.0[0] as f64;
+                                count += 1;
+                            }
+                        }
+                        (Prepared::Read(state), 2) => {
+                            for (a, b) in state.iter::<(&C0, &C1)>(world) {
+                                sum += (a.0[0] + b.0[0]) as f64;
+                                count += 1;
+                            }
+                            if scoped_observation(spec) {
+                                fx.read_sum = Some(sum);
+                            }
+                        }
+                        (Prepared::Read(state), 4) => {
+                            for (a, b, c, d) in state.iter::<(&C0, &C1, &C2, &C3)>(world) {
+                                sum += (a.0[0] + b.0[0] + c.0[0] + d.0[0]) as f64;
+                                count += 1;
+                            }
+                        }
+                        (Prepared::Read(state), 8) => {
+                            for (a, b, c, d, e, f, g, h) in
+                                state.iter::<(&C0, &C1, &C2, &C3, &C4, &C5, &C6, &C7)>(world)
+                            {
+                                sum += (a.0[0]
+                                    + b.0[0]
+                                    + c.0[0]
+                                    + d.0[0]
+                                    + e.0[0]
+                                    + f.0[0]
+                                    + g.0[0]
+                                    + h.0[0]) as f64;
+                                count += 1;
+                            }
+                        }
+                        _ => {}
+                    }
+                    black_box(sum);
+                    count
+                }
+                K::ReadComponentsBlock => {
+                    let mut sum = 0.0f64;
+                    let mut count = 0u64;
+                    let world = &fx.world;
+                    match (&mut fx.prepared, components) {
+                        (Prepared::Read(state), 1) => {
+                            for (meta, run) in state.dense::<&C0>(world) {
+                                for a in run {
+                                    sum += a.0[0] as f64;
+                                }
+                                count += meta.len() as u64;
+                            }
+                        }
+                        (Prepared::Read(state), 2) => {
+                            for (meta, (a, b)) in state.dense::<(&C0, &C1)>(world) {
+                                for index in 0..meta.len() {
+                                    sum += (a[index].0[0] + b[index].0[0]) as f64;
+                                }
+                                count += meta.len() as u64;
+                            }
+                        }
+                        _ => {}
+                    }
+                    black_box(sum);
+                    count
+                }
+                K::ReadFragmented | K::ReadFragmentedBlock => {
+                    let mut sum = 0.0f64;
+                    let mut count = 0u64;
+                    let world = &fx.world;
+                    if let Prepared::Read(state) = &mut fx.prepared {
+                        if spec.kind == K::ReadFragmentedBlock {
+                            for (meta, (a, b)) in state.dense::<(&C0, &C1)>(world) {
+                                for index in 0..meta.len() {
+                                    sum += (a[index].0[0] + b[index].0[0]) as f64;
+                                }
+                                count += meta.len() as u64;
+                            }
+                        } else {
+                            for (a, b) in state.iter::<(&C0, &C1)>(world) {
+                                sum += (a.0[0] + b.0[0]) as f64;
+                                count += 1;
+                            }
+                        }
+                    }
+                    black_box(sum);
+                    count
+                }
+                K::ReadFiltered => {
+                    let mut sum = 0.0f64;
+                    let mut count = 0u64;
+                    let world = &fx.world;
+                    if let Prepared::ReadFiltered(state) = &mut fx.prepared {
+                        for (a, b) in state.iter::<(&C0, &C1)>(world) {
+                            sum += (a.0[0] + b.0[0]) as f64;
+                            count += 1;
+                        }
+                    }
+                    black_box(sum);
+                    count
+                }
+                K::ReadChanged => {
+                    let mut sum = 0.0f64;
+                    let mut count = 0u64;
+                    let world = &fx.world;
+                    if let Prepared::ReadChanged(state) = &mut fx.prepared {
+                        for (a, b) in state.iter::<(&C0, &C1)>(world) {
+                            sum += (a.0[0] + b.0[0]) as f64;
+                            count += 1;
+                        }
+                    }
+                    black_box(sum);
+                    count
+                }
+                K::WriteComponents => {
+                    let mut count = 0u64;
+                    let world = &mut fx.world;
+                    match (&mut fx.prepared, components) {
+                        (Prepared::Write(state), 2) => {
+                            for (a, b) in state.iter_mut::<(&mut C0, &C1)>(world) {
+                                a.0[0] += b.0[0];
+                                count += 1;
+                            }
+                        }
+                        (Prepared::Write(state), 4) => {
+                            for (a, b, c, d) in state.iter_mut::<(&mut C0, &C1, &C2, &C3)>(world) {
+                                a.0[0] += b.0[0] + c.0[0] + d.0[0];
+                                count += 1;
+                            }
+                        }
+                        (Prepared::Write(state), 8) => {
+                            for (a, b, c, d, e, f, g, h) in state
+                                .iter_mut::<(&mut C0, &C1, &C2, &C3, &C4, &C5, &C6, &C7)>(world)
+                            {
+                                a.0[0] += b.0[0]
+                                    + c.0[0]
+                                    + d.0[0]
+                                    + e.0[0]
+                                    + f.0[0]
+                                    + g.0[0]
+                                    + h.0[0];
+                                count += 1;
+                            }
+                        }
+                        _ => {}
+                    }
+                    count
+                }
+                K::WriteComponentsBlock => {
+                    let mut count = 0u64;
+                    let world = &mut fx.world;
+                    if let Prepared::Write(state) = &mut fx.prepared {
+                        for (meta, (a, b)) in state.dense_mut::<(&mut C0, &C1)>(world) {
+                            for (a, b) in a.iter_mut().zip(b.iter()) {
+                                a.0[0] += b.0[0];
+                            }
+                            count += meta.len() as u64;
+                        }
+                    }
+                    count
+                }
+                K::ParWriteComponents => {
+                    let world = &mut fx.world;
+                    if let Prepared::Write(state) = &mut fx.prepared {
+                        state
+                            .par_iter_mut::<(&mut C0, &C1)>(world)
+                            .threads(parallel_threads())
+                            .for_each(|(a, b)| {
+                                a.0[0] += b.0[0];
+                            });
+                    }
+                    n as u64
+                }
+                K::ParWriteHeavy => {
+                    let world = &mut fx.world;
+                    if let Prepared::Write(state) = &mut fx.prepared {
+                        state
+                            .par_iter_mut::<(&mut C0, &C1)>(world)
+                            .threads(parallel_threads())
+                            .for_each(|(a, b)| {
+                                heavy_step(&mut a.0, b.0);
+                            });
+                    }
+                    n as u64
+                }
+                K::ParWriteHeavyBlock => {
+                    let world = &mut fx.world;
+                    if let Prepared::Write(state) = &mut fx.prepared {
+                        state
+                            .par_dense_mut::<(&mut C0, &C1)>(world)
+                            .threads(parallel_threads())
+                            .for_each(|_meta, (a, b)| {
+                                for (x, y) in a.iter_mut().zip(b.iter()) {
+                                    heavy_step(&mut x.0, y.0);
+                                }
+                            });
+                    }
+                    n as u64
+                }
+                K::ParReadHeavy => {
+                    let world = &fx.world;
+                    let (sum, count) = match &mut fx.prepared {
+                        Prepared::Read(state) => state
+                            .par_iter::<(&C0, &C1)>(world)
+                            .threads(parallel_threads())
+                            .fold(
+                                || (0.0f64, 0u64),
+                                |(sum, count), (a, b)| {
+                                    (sum + heavy_read(a.0, b.0), count + 1)
+                                },
+                                |(s1, c1), (s2, c2)| (s1 + s2, c1 + c2),
+                            ),
+                        _ => (0.0, 0),
+                    };
+                    black_box(sum);
+                    count
+                }
+                K::UnusedQuery => {
+                    let world = &fx.world;
+                    let count = match &mut fx.prepared {
+                        Prepared::Unused(state) => state.iter::<(&C0, &C7)>(world).count() as u64,
+                        _ => 0,
+                    };
+                    black_box(count);
+                    count
+                }
+                K::MultiQuery => {
+                    let mut sum = 0.0f64;
+                    let mut count = 0u64;
+                    let world = &fx.world;
+                    if let Prepared::Multi(prepared) = &mut fx.prepared {
+                        for a in prepared.c0.iter::<&C0>(world) {
+                            sum += a.0[0] as f64;
+                            count += 1;
+                        }
+                        for b in prepared.c1.iter::<&C1>(world) {
+                            sum += b.0[0] as f64;
+                            count += 1;
+                        }
+                        for (a, b) in prepared.both.iter::<(&C0, &C1)>(world) {
+                            sum += (a.0[0] + b.0[0]) as f64;
+                            count += 1;
+                        }
+                    }
+                    black_box(sum);
+                    count
+                }
+                K::RandomEntityGet => {
+                    let mut sum = 0.0f64;
+                    let mut hits = 0u64;
+                    for i in &fx.order {
+                        let e = fx.entities[*i];
+                        if let Some(p) = entry_read_c0(&fx.world, e) {
+                            sum += p[0] as f64;
+                            hits += 1;
+                        }
+                    }
+                    black_box(sum);
+                    hits
+                }
+                K::DespawnAllEntities => {
+                    for i in 0..fx.entities.len() {
+                        let e = fx.entities[i];
+                        fx.world.despawn(e);
+                    }
+                    n as u64
+                }
+            }
+        }
+
+        fn observes(spec: &FixtureSpec) -> bool {
+            scoped_observation(spec)
+        }
+
+        fn observe(fx: &mut Fixture, spec: &FixtureSpec) -> Observation {
+            if !scoped_observation(spec) {
+                return Observation::default();
+            }
+            let timed_read_sum = if spec.kind == K::ReadComponents {
+                fx.read_sum
+            } else {
+                None
+            };
+            let world = &fx.world;
+            // Scoped fixtures keep ascending ids; merge once, including holes
+            // and stale generations, without per-entity entry allocations.
+            let mut q = query::<()>();
+            let mut rows = q.iter::<(Entity, &C0, &C1)>(world).peekable();
+            observe_scope(
+                &fx.entities,
+                |e| {
+                    while rows.peek().is_some_and(|(id, _, _)| id.local_index() < e.local_index()) {
+                        rows.next();
+                    }
+                    if rows.peek().is_some_and(|(id, _, _)| *id == e) {
+                        rows.next().map(|(_, a, b)| (a.0, b.0))
+                    } else {
+                        None
+                    }
+                },
+                timed_read_sum,
+            )
+        }
+
+        fn validate_run(fx: &mut Fixture, spec: &FixtureSpec) -> Result<(), String> {
+            match spec.kind {
+                K::ParWriteComponents => {
+                    let entities = &fx.entities;
+                    let world = &fx.world;
+                    check_par_write_values(spec.entities, |i| {
+                        let entry = world.entity(entities[i])?;
+                        Some((entry.get::<C0>()?.0, entry.get::<C1>()?.0))
+                    })
+                }
+                K::DespawnAllEntities => {
+                    check_despawned(&fx.entities, |entity| fx.world.entity(entity).is_some())
+                }
+                _ => Ok(()),
+            }
+        }
+    }
+
+    pub(in crate::harness::adapters) fn spawn_fixture(
+        world: &mut World,
+        i: usize,
+        components: usize,
+        layout: Layout,
+        density: f32,
+    ) -> Entity {
+        if layout == Layout::Dense {
+            return spawn_dense(world, i, components);
+        }
+        match components {
+            0 => crate::harness::spawn_bundle(world, ()),
+            1 => {
+                if present(layout, i, 0, density) {
+                    spawn_dense(world, i, 1)
+                } else {
+                    crate::harness::spawn_bundle(world, ())
+                }
+            }
+            _ => {
+                let entity = if present(layout, i, 0, density) {
+                    spawn_dense(world, i, 1)
+                } else {
+                    crate::harness::spawn_bundle(world, ())
+                };
+                for k in 1..components {
+                    if present(layout, i, k, density) {
+                        add_comp(world, entity, k, i, components);
+                    }
+                }
+                entity
+            }
+        }
+    }
+
+    pub(in crate::harness::adapters) fn spawn_dense(world: &mut World, i: usize, components: usize) -> Entity {
+        match components {
+            0 => crate::harness::spawn_bundle(world, ()),
+            1 => crate::harness::spawn_bundle(world, (C0(value(i, 0)),)),
+            2 => crate::harness::spawn_bundle(
+                world,
+                (C0(value(i, 0)), C1(value(i, 1))),
+            ),
+            3 => crate::harness::spawn_bundle(
+                world,
+                (C0(value(i, 0)), C1(value(i, 1)), C2(value(i, 2))),
+            ),
+            4 => crate::harness::spawn_bundle(
+                world,
+                (
+                    C0(value(i, 0)),
+                    C1(value(i, 1)),
+                    C2(value(i, 2)),
+                    C3(value(i, 3)),
+                ),
+            ),
+            5 => crate::harness::spawn_bundle(
+                world,
+                (
+                    C0(value(i, 0)),
+                    C1(value(i, 1)),
+                    C2(value(i, 2)),
+                    C3(value(i, 3)),
+                    C4(value(i, 4)),
+                ),
+            ),
+            6 => crate::harness::spawn_bundle(
+                world,
+                (
+                    C0(value(i, 0)),
+                    C1(value(i, 1)),
+                    C2(value(i, 2)),
+                    C3(value(i, 3)),
+                    C4(value(i, 4)),
+                    C5(value(i, 5)),
+                ),
+            ),
+            7 => crate::harness::spawn_bundle(
+                world,
+                (
+                    C0(value(i, 0)),
+                    C1(value(i, 1)),
+                    C2(value(i, 2)),
+                    C3(value(i, 3)),
+                    C4(value(i, 4)),
+                    C5(value(i, 5)),
+                    C6(value(i, 6)),
+                ),
+            ),
+            8 => crate::harness::spawn_bundle(
+                world,
+                (
+                    C0(value(i, 0)),
+                    C1(value(i, 1)),
+                    C2(value(i, 2)),
+                    C3(value(i, 3)),
+                    C4(value(i, 4)),
+                    C5(value(i, 5)),
+                    C6(value(i, 6)),
+                    C7(value(i, 7)),
+                ),
+            ),
+            _ => unreachable!("dense bundle arity"),
+        }
+    }
+
+    pub(in crate::harness::adapters) fn add_comp(world: &mut World, e: Entity, k: usize, i: usize, _components: usize) {
+        entry_set(world, e, k, i);
+    }
+
+    pub(in crate::harness::adapters) fn remove_comp(world: &mut World, e: Entity, k: usize, _components: usize) {
+        entry_delete(world, e, k);
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn entry_dispatch_preserves_values_and_deletion_for_every_schema_prefix() {
+            for components in 1..=8 {
+                let mut world = configured_world(260, components);
+                let entities: Vec<_> = (0..260).map(|_| world.spawn_id(())).collect();
+                for (i, &id) in entities.iter().enumerate() {
+                    assert_eq!(entry_read_c0(&world, id), None);
+                    for k in 0..components {
+                        add_comp(&mut world, id, k, i, components);
+                    }
+                    assert_eq!(entry_read_c0(&world, id), Some(value(i, 0)));
+                }
+                macro_rules! check {
+                    ($index:literal, $component:ty) => {
+                        if $index < components {
+                            let mut q = query::<()>();
+                            let rows: Vec<_> = q
+                                .iter::<(Entity, &$component)>(&world)
+                                .map(|(id, c)| (id, c.0))
+                                .collect();
+                            assert_eq!(rows.len(), entities.len());
+                            for (i, (id, val)) in rows.into_iter().enumerate() {
+                                assert_eq!(id, entities[i]);
+                                assert_eq!(val, value(i, $index));
+                            }
+                        }
+                    };
+                }
+                check!(0, C0);
+                check!(1, C1);
+                check!(2, C2);
+                check!(3, C3);
+                check!(4, C4);
+                check!(5, C5);
+                check!(6, C6);
+                check!(7, C7);
+                for &id in &entities {
+                    for k in 0..components {
+                        remove_comp(&mut world, id, k, components);
+                    }
+                    assert_eq!(entry_read_c0(&world, id), None);
+                }
+                assert_eq!(world.len(), entities.len(), "last deletion retains the entity");
+                world.despawn(entities[0]);
+                assert_eq!(entry_read_c0(&world, entities[0]), None);
+            }
+        }
+    }
+}
+
+pub(super) mod type_nagara {
+    use super::*;
+    use nagara_ecs::{Query, World, WorldConfig, query};
+
+    pub struct Fixture {
+        pub world: World,
+        scratch: Vec<nagara_ecs::Entity>,
+        entities: Vec<nagara_ecs::Entity>,
+        read: Query<()>,
+        write: Query<()>,
+    }
+
+    pub struct B;
+
+    impl TypeBackend for B {
+        type Fixture = Fixture;
+        const NAME: &'static str = "nagara_ecs";
+
+        fn empty(n: usize, types: usize, _op: TypeOp) -> Fixture {
+            let world = nagara_declare_types(
+                World::builder().config(WorldConfig {
+                    entity_capacity: capacity_for((n + types).max(1)),
+                    base_clusters: 1,
+                }),
+                types,
+            )
+            .build();
+            let mut read = query::<()>();
+            read.update(&world);
+            let mut write = query::<()>();
+            write.update(&world);
+            Fixture {
+                world,
+                scratch: Vec::new(),
+                entities: Vec::new(),
+                read,
+                write,
+            }
+        }
+
+        fn register(fx: &mut Fixture, types: usize) -> u64 {
+            for create in NAGARA_CREATE.iter().take(types) {
+                let e = create(&mut fx.world, false);
+                fx.scratch.push(e);
+            }
+            types as u64
+        }
+
+        fn clear_scratch(fx: &mut Fixture) {
+            for e in fx.scratch.drain(..) {
+                fx.world.despawn(e);
+            }
+        }
+
+        fn spawn(fx: &mut Fixture, n: usize, types: usize) -> u64 {
+            for i in 0..n {
+                black_box(NAGARA_CREATE[varying_type(i, types)](&mut fx.world, true));
+            }
+            n as u64
+        }
+
+        fn spawn_for_despawn(fx: &mut Fixture, n: usize, types: usize) -> u64 {
+            fx.entities.reserve(n);
+            for i in 0..n {
+                fx.entities.push(NAGARA_CREATE[varying_type(i, types)](&mut fx.world, true));
+            }
+            n as u64
+        }
+
+        fn despawn(fx: &mut Fixture, n: usize) -> u64 {
+            for &e in &fx.entities {
+                fx.world.despawn(e);
+            }
+            n as u64
+        }
+
+        fn read(fx: &mut Fixture, _n: usize) -> u64 {
+            let world = &fx.world;
+            let mut sum = 0u64;
+            let mut count = 0u64;
+            for (a, b) in fx.read.iter::<(&Ty0, &Ty1)>(world) {
+                sum = sum.wrapping_add(a.0 ^ b.0);
+                count += 1;
+            }
+            black_box(sum);
+            count
+        }
+
+        fn read_block(fx: &mut Fixture, _n: usize) -> u64 {
+            let world = &fx.world;
+            let mut sum = 0u64;
+            let mut count = 0u64;
+            for (meta, (a, b)) in fx.read.dense::<(&Ty0, &Ty1)>(world) {
+                for index in 0..meta.len() {
+                    sum = sum.wrapping_add(a[index].0 ^ b[index].0);
+                }
+                count += meta.len() as u64;
+            }
+            black_box(sum);
+            count
+        }
+
+        fn write(fx: &mut Fixture, _n: usize) -> u64 {
+            let state = &mut fx.write;
+            let world = &mut fx.world;
+            let mut count = 0u64;
+            for (a, b) in state.iter_mut::<(&mut Ty0, &Ty1)>(world) {
+                a.0 = a.0.wrapping_add(b.0);
+                count += 1;
+            }
+            count
+        }
+
+        fn write_block(fx: &mut Fixture, _n: usize) -> u64 {
+            let state = &mut fx.write;
+            let world = &mut fx.world;
+            let mut count = 0u64;
+            for (meta, (a, b)) in state.dense_mut::<(&mut Ty0, &Ty1)>(world) {
+                for (x, y) in a.iter_mut().zip(b.iter()) {
+                    x.0 = x.0.wrapping_add(y.0);
+                }
+                count += meta.len() as u64;
+            }
+            count
+        }
+
+        fn par_write_heavy(fx: &mut Fixture, n: usize) -> u64 {
+            let state = &mut fx.write;
+            let world = &mut fx.world;
+            state
+                .par_iter_mut::<(&mut Ty0, &Ty1)>(world)
+                .threads(parallel_threads())
+                .for_each(|(a, b)| {
+                    heavy_step_u64(&mut a.0, b.0);
+                });
+            n as u64
+        }
+
+        fn par_read_heavy(fx: &mut Fixture, _n: usize) -> u64 {
+            let world = &fx.world;
+            let (sum, count) = fx
+                .read
+                .par_iter::<(&Ty0, &Ty1)>(world)
+                .threads(parallel_threads())
+                .fold(
+                    || (0.0f64, 0u64),
+                    |(sum, count), (a, b)| (sum + heavy_read_u64(a.0, b.0), count + 1),
+                    |(s1, c1), (s2, c2)| (s1 + s2, c1 + c2),
+                );
+            black_box(sum);
+            count
+        }
+
+        fn validate_run(fx: &mut Fixture, op: TypeOp) -> Result<(), String> {
+            if op == TypeOp::Despawn {
+                check_despawned(&fx.entities, |entity| fx.world.entity(entity).is_some())?;
+            }
+            Ok(())
+        }
+    }
+}

@@ -1,0 +1,94 @@
+# matrix.toml — benchmark protocol, environment, and comparator manifest.
+
+checklist_revision = "v1"
+
+[protocol]
+samples = 30
+warmup = 5
+rounds = 4
+
+[profile]
+name = "release"
+opt_level = 3
+lto = false
+codegen_units = 16
+target_cpu = "generic"
+
+[environment]
+allocator = "system"
+pinned_core = 2
+
+[[arms]]
+name = "nagara_ecs"
+version = "0.1.0"
+role = "subject"
+storage_model = "IBH columns (inverted hierarchical bitmap, 256-slot pages)"
+per_entity_add_remove = "yes (EntityMut::set/delete)"
+batch_operations = "yes (spawn_batch returning Vec<Entity>, set_batch, delete_batch, despawn_batch)"
+prepared_queries = "yes (Query<F>)"
+filters = "yes (With/Without/Any/And/Or)"
+change_detection = "yes (TrackMask/Added/Changed/Deleted)"
+sparse_support = "yes (presence bitmaps, sparse slot allocation)"
+entity_id_width = "64-bit (8-bit world + 24-bit index + 32-bit generation)"
+last_component_deletion = "keeps empty entity"
+parallelism = "yes (Query::par_iter/par_dense/par_blocks)"
+
+[[arms]]
+name = "hecs"
+version = "0.11.2"
+role = "gate"
+storage_model = "archetype (columnar archetypes)"
+per_entity_add_remove = "yes (World::insert_one/remove_one)"
+batch_operations = "yes (World::spawn_batch lazy iterator)"
+prepared_queries = "yes (hecs::PreparedQuery)"
+filters = "yes (With/Without)"
+change_detection = "yes (ChangeTracker)"
+sparse_support = "no (archetype only)"
+entity_id_width = "64-bit (u32 index + u32 generation)"
+last_component_deletion = "keeps empty entity"
+parallelism = "no (no parallel iteration in 0.11.2)"
+
+[[arms]]
+name = "bevy_ecs"
+version = "0.20.0"
+role = "gate"
+storage_model = "archetype/table with opt-in SparseSet"
+per_entity_add_remove = "yes (EntityWorldMut::insert/remove)"
+batch_operations = "yes (World::spawn_batch lazy iterator, insert_batch)"
+prepared_queries = "yes (QueryState)"
+filters = "yes (With/Without/Added/Changed)"
+change_detection = "yes (Added/Changed)"
+sparse_support = "yes (component attribute storage=SparseSet)"
+entity_id_width = "64-bit (u32 index + u32 generation)"
+last_component_deletion = "keeps empty entity"
+parallelism = "yes (Query::par_iter)"
+
+[[arms]]
+name = "shipyard"
+version = "0.11.5"
+role = "gate"
+storage_model = "sparse set + grouping"
+per_entity_add_remove = "yes (World::add_component/delete_component/remove)"
+batch_operations = "yes (World::bulk_add_entity lazy iterator, bulk_strip)"
+prepared_queries = "workloads/systems (View borrow per run)"
+filters = "yes (Not/Or via ! and | operators)"
+change_detection = "yes (track::Inserted/Modified/Removal)"
+sparse_support = "yes (sparse-set storage)"
+entity_id_width = "64-bit NonZeroU64 (46 index / 16 generation / 2 meta)"
+last_component_deletion = "keeps empty entity (delete_entity required to despawn)"
+parallelism = "yes (default parallel feature)"
+
+[[arms]]
+name = "flecs"
+version = "0.2.2"
+role = "gate"
+storage_model = "archetype/table (SoA) with optional sparse components; C flecs bundled by flecs_ecs_sys"
+per_entity_add_remove = "yes (EntityView::add/set/remove)"
+batch_operations = "yes (World::entity_bulk with BulkEntityBuilder)"
+prepared_queries = "yes (QueryBuilder::set_cached/build)"
+filters = "yes (QueryBuilder::with/without/term)"
+change_detection = "yes (QueryBuilder::detect_changes; Query::is_changed)"
+sparse_support = "yes (component traits Sparse/DontFragment)"
+entity_id_width = "64-bit ecs_entity_t (32-bit index + 16-bit generation + flags)"
+last_component_deletion = "keeps empty entity (EntityView::destruct deletes)"
+parallelism = "yes (World::set_threads; multithreaded systems)"

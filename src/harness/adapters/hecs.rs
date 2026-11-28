@@ -1,0 +1,541 @@
+use super::common::*;
+
+pub(super) mod hecs_arm {
+    use super::*;
+    use hecs::{Entity, World};
+
+    pub struct Fixture {
+        pub world: World,
+        pub entities: Vec<Entity>,
+        pub order: Vec<usize>,
+    }
+
+    pub struct B;
+
+    impl Backend for B {
+        type Fixture = Fixture;
+        const NAME: &'static str = "hecs";
+
+        fn setup(spec: &FixtureSpec) -> Fixture {
+            let mut world = hecs::World::new();
+            let mut entities = Vec::with_capacity(spec.entities);
+            if spec.entities_only() {
+                for _ in 0..spec.entities {
+                    entities.push(world.spawn(()));
+                }
+            } else if spec.builds_entities() {
+                for i in 0..spec.entities {
+                    let e = if spec.kind == K::ReadFiltered {
+                        if filtered_has_decoy(i) {
+                            world.spawn((C0(value(i, 0)), C1(value(i, 1)), C2(value(i, 2))))
+                        } else {
+                            world.spawn((C0(value(i, 0)), C1(value(i, 1))))
+                        }
+                    } else {
+                        spawn_fixture(
+                            &mut world,
+                            i,
+                            spec.world_components(),
+                            spec.layout,
+                            spec.density,
+                        )
+                    };
+                    entities.push(e);
+                }
+            }
+            let order = if spec.shuffle() {
+                shuffled(spec.entities)
+            } else {
+                Vec::new()
+            };
+            Fixture {
+                world,
+                entities,
+                order,
+            }
+        }
+
+        fn supports(spec: &FixtureSpec) -> bool {
+            match spec.kind {
+                K::SpawnEmpty => true,
+                K::SpawnBundle
+                | K::SpawnBatch
+                | K::AddComponents
+                | K::RemoveComponents
+                | K::AddRemoveC2
+                | K::DespawnAllEntities => spec.components <= 8,
+                K::ReadComponents => spec.components <= 8,
+                K::WriteComponents => spec.components <= 8,
+                K::ReadFragmented | K::ReadFiltered => spec.components == 2,
+                K::ReadComponentsBlock
+                | K::ReadFragmentedBlock
+                | K::WriteComponentsBlock
+                | K::ParWriteHeavyBlock => false,
+                K::UnusedQuery | K::MultiQuery | K::RandomEntityGet => true,
+                _ => false,
+            }
+        }
+
+        fn run(fx: &mut Fixture, spec: &FixtureSpec) -> u64 {
+            let n = spec.entities;
+            let components = spec.components;
+            match spec.kind {
+                K::SpawnEmpty => {
+                    for _ in 0..n {
+                        black_box(fx.world.spawn(()));
+                    }
+                    n as u64
+                }
+                K::SpawnBundle => {
+                    for i in 0..n {
+                        black_box(spawn_dense(&mut fx.world, i, components));
+                    }
+                    n as u64
+                }
+                K::SpawnBatch => {
+                    match components {
+                        1 => {
+                            let count = fx
+                                .world
+                                .spawn_batch((0..n).map(|i| (C0(value(i, 0)),)))
+                                .count();
+                            black_box(count);
+                        }
+                        2 => {
+                            let count = fx
+                                .world
+                                .spawn_batch((0..n).map(|i| (C0(value(i, 0)), C1(value(i, 1)))))
+                                .count();
+                            black_box(count);
+                        }
+                        4 => {
+                            let count = fx
+                                .world
+                                .spawn_batch((0..n).map(|i| {
+                                    (
+                                        C0(value(i, 0)),
+                                        C1(value(i, 1)),
+                                        C2(value(i, 2)),
+                                        C3(value(i, 3)),
+                                    )
+                                }))
+                                .count();
+                            black_box(count);
+                        }
+                        8 => {
+                            let count = fx
+                                .world
+                                .spawn_batch((0..n).map(|i| {
+                                    (
+                                        C0(value(i, 0)),
+                                        C1(value(i, 1)),
+                                        C2(value(i, 2)),
+                                        C3(value(i, 3)),
+                                        C4(value(i, 4)),
+                                        C5(value(i, 5)),
+                                        C6(value(i, 6)),
+                                        C7(value(i, 7)),
+                                    )
+                                }))
+                                .count();
+                            black_box(count);
+                        }
+                        _ => unreachable!("hecs spawn_batch arity"),
+                    }
+                    n as u64
+                }
+                K::AddComponents => {
+                    for (i, e) in fx.entities.iter().enumerate() {
+                        for k in 0..components {
+                            add_comp(&mut fx.world, *e, k, i);
+                        }
+                    }
+                    (n * components) as u64
+                }
+                K::RemoveComponents => {
+                    for e in &fx.entities {
+                        for k in 0..components {
+                            remove_comp(&mut fx.world, *e, k);
+                        }
+                    }
+                    (n * components) as u64
+                }
+                K::AddRemoveC2 => {
+                    for (i, e) in fx.entities.iter().enumerate() {
+                        for k in 0..components {
+                            add_comp(&mut fx.world, *e, k, i);
+                        }
+                        for k in 0..components {
+                            remove_comp(&mut fx.world, *e, k);
+                        }
+                    }
+                    (n * components * 2) as u64
+                }
+                K::ReadComponents => {
+                    let mut sum = 0.0f64;
+                    let mut count = 0u64;
+                    match components {
+                        1 => {
+                            for a in fx.world.query::<&C0>().iter() {
+                                sum += a.0[0] as f64;
+                                count += 1;
+                            }
+                        }
+                        2 => {
+                            for (a, b) in fx.world.query::<(&C0, &C1)>().iter() {
+                                sum += (a.0[0] + b.0[0]) as f64;
+                                count += 1;
+                            }
+                        }
+                        4 => {
+                            for (a, b, c, d) in
+                                fx.world.query::<(&C0, &C1, &C2, &C3)>().iter()
+                            {
+                                sum += (a.0[0] + b.0[0] + c.0[0] + d.0[0]) as f64;
+                                count += 1;
+                            }
+                        }
+                        8 => {
+                            for (a, b, c, d, e, f, g, h) in fx
+                                .world
+                                .query::<(&C0, &C1, &C2, &C3, &C4, &C5, &C6, &C7)>()
+                                .iter()
+                            {
+                                sum += (a.0[0]
+                                    + b.0[0]
+                                    + c.0[0]
+                                    + d.0[0]
+                                    + e.0[0]
+                                    + f.0[0]
+                                    + g.0[0]
+                                    + h.0[0]) as f64;
+                                count += 1;
+                            }
+                        }
+                        _ => {}
+                    }
+                    black_box(sum);
+                    count
+                }
+                K::WriteComponents => {
+                    let mut count = 0u64;
+                    match components {
+                        1 => {
+                            for a in fx.world.query::<&mut C0>().iter() {
+                                a.0[0] += 1.0;
+                                count += 1;
+                            }
+                        }
+                        2 => {
+                            for (a, b) in fx.world.query::<(&mut C0, &C1)>().iter() {
+                                a.0[0] += b.0[0];
+                                count += 1;
+                            }
+                        }
+                        4 => {
+                            for (a, b, c, d) in
+                                fx.world.query::<(&mut C0, &C1, &C2, &C3)>().iter()
+                            {
+                                a.0[0] += b.0[0] + c.0[0] + d.0[0];
+                                count += 1;
+                            }
+                        }
+                        8 => {
+                            for (a, b, c, d, e, f, g, h) in fx
+                                .world
+                                .query::<(&mut C0, &C1, &C2, &C3, &C4, &C5, &C6, &C7)>()
+                                .iter()
+                            {
+                                a.0[0] += b.0[0]
+                                    + c.0[0]
+                                    + d.0[0]
+                                    + e.0[0]
+                                    + f.0[0]
+                                    + g.0[0]
+                                    + h.0[0];
+                                count += 1;
+                            }
+                        }
+                        _ => {}
+                    }
+                    count
+                }
+                K::ReadFragmented => {
+                    let mut sum = 0.0f64;
+                    let count = fx
+                        .world
+                        .query::<(&C0, &C1)>()
+                        .iter()
+                        .map(|(a, b)| {
+                            sum += (a.0[0] + b.0[0]) as f64;
+                            1u64
+                        })
+                        .sum();
+                    black_box(sum);
+                    count
+                }
+                K::ReadFiltered => {
+                    let mut sum = 0.0f64;
+                    let count = fx
+                        .world
+                        .query::<(&C0, &C1)>()
+                        .without::<&C2>()
+                        .iter()
+                        .map(|(a, b)| {
+                            sum += (a.0[0] + b.0[0]) as f64;
+                            1u64
+                        })
+                        .sum();
+                    black_box(sum);
+                    count
+                }
+                K::UnusedQuery => {
+                    let count = fx
+                        .world
+                        .query::<&C0>()
+                        .with::<&C7>()
+                        .iter()
+                        .count() as u64;
+                    black_box(count);
+                    count
+                }
+                K::MultiQuery => {
+                    let mut sum = 0.0f64;
+                    let mut count = 0u64;
+                    for a in fx.world.query::<&C0>().iter() {
+                        sum += a.0[0] as f64;
+                        count += 1;
+                    }
+                    for b in fx.world.query::<&C1>().iter() {
+                        sum += b.0[0] as f64;
+                        count += 1;
+                    }
+                    for (a, b) in fx.world.query::<(&C0, &C1)>().iter() {
+                        sum += (a.0[0] + b.0[0]) as f64;
+                        count += 1;
+                    }
+                    black_box(sum);
+                    count
+                }
+                K::RandomEntityGet => {
+                    let mut sum = 0.0f64;
+                    let mut hits = 0u64;
+                    for i in &fx.order {
+                        let e = fx.entities[*i];
+                        if let Ok(p) = fx.world.get::<&C0>(e) {
+                            sum += p.0[0] as f64;
+                            hits += 1;
+                        }
+                    }
+                    black_box(sum);
+                    hits
+                }
+                K::DespawnAllEntities => {
+                    for i in 0..fx.entities.len() {
+                        let e = fx.entities[i];
+                        fx.world.despawn(e).ok();
+                    }
+                    n as u64
+                }
+                _ => unreachable!("unsupported hecs workload"),
+            }
+        }
+
+        fn validate_run(fx: &mut Fixture, spec: &FixtureSpec) -> Result<(), String> {
+            match spec.kind {
+                K::ParWriteComponents => {
+                    let entities = &fx.entities;
+                    let world = &fx.world;
+                    check_par_write_values(spec.entities, |i| {
+                        Some((
+                            world.get::<&C0>(entities[i]).ok()?.0,
+                            world.get::<&C1>(entities[i]).ok()?.0,
+                        ))
+                    })
+                }
+                K::DespawnAllEntities => {
+                    check_despawned(&fx.entities, |entity| fx.world.contains(entity))
+                }
+                _ => Ok(()),
+            }
+        }
+    }
+
+    pub(in crate::harness::adapters) fn spawn_fixture(
+        world: &mut World,
+        i: usize,
+        components: usize,
+        layout: Layout,
+        density: f32,
+    ) -> Entity {
+        if layout == Layout::Dense {
+            return spawn_dense(world, i, components);
+        }
+        let e = if present(layout, i, 0, density) {
+            world.spawn((C0(value(i, 0)),))
+        } else {
+            world.spawn(())
+        };
+        for k in 1..components {
+            if present(layout, i, k, density) {
+                add_comp(world, e, k, i);
+            }
+        }
+        e
+    }
+
+    pub(in crate::harness::adapters) fn spawn_dense(world: &mut World, i: usize, components: usize) -> Entity {
+        match components {
+            0 => world.spawn(()),
+            1 => world.spawn((C0(value(i, 0)),)),
+            2 => world.spawn((C0(value(i, 0)), C1(value(i, 1)))),
+            4 => world.spawn((
+                C0(value(i, 0)),
+                C1(value(i, 1)),
+                C2(value(i, 2)),
+                C3(value(i, 3)),
+            )),
+            8 => world.spawn((
+                C0(value(i, 0)),
+                C1(value(i, 1)),
+                C2(value(i, 2)),
+                C3(value(i, 3)),
+                C4(value(i, 4)),
+                C5(value(i, 5)),
+                C6(value(i, 6)),
+                C7(value(i, 7)),
+            )),
+            _ => {
+                let e = world.spawn((C0(value(i, 0)),));
+                for k in 1..components {
+                    add_comp(world, e, k, i);
+                }
+                e
+            }
+        }
+    }
+
+    pub(in crate::harness::adapters) fn add_comp(world: &mut World, e: Entity, k: usize, i: usize) {
+        match k {
+            0 => { world.insert_one(e, C0(value(i, 0))).unwrap(); }
+            1 => { world.insert_one(e, C1(value(i, 1))).unwrap(); }
+            2 => { world.insert_one(e, C2(value(i, 2))).unwrap(); }
+            3 => { world.insert_one(e, C3(value(i, 3))).unwrap(); }
+            4 => { world.insert_one(e, C4(value(i, 4))).unwrap(); }
+            5 => { world.insert_one(e, C5(value(i, 5))).unwrap(); }
+            6 => { world.insert_one(e, C6(value(i, 6))).unwrap(); }
+            7 => { world.insert_one(e, C7(value(i, 7))).unwrap(); }
+            _ => unreachable!("component index"),
+        }
+    }
+
+    pub(in crate::harness::adapters) fn remove_comp(world: &mut World, e: Entity, k: usize) {
+        match k {
+            0 => { world.remove_one::<C0>(e).unwrap(); }
+            1 => { world.remove_one::<C1>(e).unwrap(); }
+            2 => { world.remove_one::<C2>(e).unwrap(); }
+            3 => { world.remove_one::<C3>(e).unwrap(); }
+            4 => { world.remove_one::<C4>(e).unwrap(); }
+            5 => { world.remove_one::<C5>(e).unwrap(); }
+            6 => { world.remove_one::<C6>(e).unwrap(); }
+            7 => { world.remove_one::<C7>(e).unwrap(); }
+            _ => unreachable!("component index"),
+        }
+    }
+}
+
+pub(super) mod type_hecs {
+    use super::*;
+
+    pub struct Fixture {
+        pub world: hecs::World,
+        scratch: Vec<hecs::Entity>,
+        entities: Vec<hecs::Entity>,
+    }
+
+    pub struct B;
+
+    impl TypeBackend for B {
+        type Fixture = Fixture;
+        const NAME: &'static str = "hecs";
+
+        fn supports(op: TypeOp) -> bool {
+            matches!(op, TypeOp::Spawn | TypeOp::Despawn | TypeOp::Read | TypeOp::Write)
+        }
+
+        fn empty(_n: usize, _types: usize, _op: TypeOp) -> Fixture {
+            Fixture {
+                world: hecs::World::new(),
+                scratch: Vec::new(),
+                entities: Vec::new(),
+            }
+        }
+
+        fn register(fx: &mut Fixture, types: usize) -> u64 {
+            for insert in HECS_INSERT.iter().take(types) {
+                let e = fx.world.spawn(());
+                fx.scratch.push(e);
+                insert(&mut fx.world, e);
+            }
+            types as u64
+        }
+
+        fn clear_scratch(fx: &mut Fixture) {
+            for e in fx.scratch.drain(..) {
+                let _ = fx.world.despawn(e);
+            }
+        }
+
+        fn spawn(fx: &mut Fixture, n: usize, types: usize) -> u64 {
+            for i in 0..n {
+                let e = fx.world.spawn((Ty0(0), Ty1(0)));
+                HECS_INSERT[varying_type(i, types)](&mut fx.world, e);
+            }
+            n as u64
+        }
+
+        fn spawn_for_despawn(fx: &mut Fixture, n: usize, types: usize) -> u64 {
+            fx.entities.reserve(n);
+            for i in 0..n {
+                let e = fx.world.spawn((Ty0(0), Ty1(0)));
+                HECS_INSERT[varying_type(i, types)](&mut fx.world, e);
+                fx.entities.push(e);
+            }
+            n as u64
+        }
+
+        fn despawn(fx: &mut Fixture, n: usize) -> u64 {
+            for &e in &fx.entities {
+                let _ = fx.world.despawn(e);
+            }
+            n as u64
+        }
+
+        fn read(fx: &mut Fixture, _n: usize) -> u64 {
+            let mut sum = 0u64;
+            let mut count = 0u64;
+            for (a, b) in fx.world.query::<(&Ty0, &Ty1)>().iter() {
+                sum = sum.wrapping_add(a.0 ^ b.0);
+                count += 1;
+            }
+            black_box(sum);
+            count
+        }
+
+        fn write(fx: &mut Fixture, _n: usize) -> u64 {
+            let mut count = 0u64;
+            for (a, b) in fx.world.query::<(&mut Ty0, &Ty1)>().iter() {
+                a.0 = a.0.wrapping_add(b.0);
+                count += 1;
+            }
+            count
+        }
+
+        fn validate_run(fx: &mut Fixture, op: TypeOp) -> Result<(), String> {
+            if op == TypeOp::Despawn {
+                check_despawned(&fx.entities, |entity| fx.world.contains(entity))?;
+            }
+            Ok(())
+        }
+    }
+}

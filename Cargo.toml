@@ -1,0 +1,17 @@
+[package]
+name = "nagara_ecs_bench"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+description = "Cross-framework Rust ECS benchmark suite comparing nagara_ecs, hecs, bevy_ecs, shipyard, and flecs_ecs"
+license = "MIT OR Apache-2.0"
+readme = "README.md"
+
+[dependencies]
+nagara_ecs = "0.1.0"
+hecs = "0.11.2"
+bevy_ecs = { version = "0.20", features = ["multi_threaded"] }
+bevy_tasks = { version = "0.20", features = ["multi_threaded"] }
+rayon = "1.12"
+shipyard = "0.11.5"
+flecs_ecs = "0.2.2"
