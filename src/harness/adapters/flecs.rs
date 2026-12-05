@@ -566,6 +566,7 @@ pub(super) mod flecs_arm {
 
         fn validate_run(fx: &mut Fixture, spec: &FixtureSpec) -> Result<(), String> {
             match spec.kind {
+                K::SpawnBundle | K::SpawnBatch => validate_creation_sample(fx, spec),
                 K::ParWriteComponents => {
                     let entities = &fx.entities;
                     let world = &fx.world;
@@ -672,6 +673,95 @@ pub(super) mod flecs_arm {
         }
     }
 
+    pub(in crate::harness::adapters) fn validate_creation_sample(
+        fx: &mut Fixture,
+        spec: &FixtureSpec,
+    ) -> Result<(), String> {
+        let sample = spec.entities.min(8);
+        let entities: Vec<Entity> = match (spec.kind, spec.components) {
+            (K::SpawnBatch, 1) => {
+                let f0: Vec<F0> = (0..sample).map(|i| F0(value(i, 0))).collect();
+                fx.world.entity_bulk(sample as u32).set(&f0).build()
+            }
+            (K::SpawnBatch, 2) => {
+                let f0: Vec<F0> = (0..sample).map(|i| F0(value(i, 0))).collect();
+                let f1: Vec<F1> = (0..sample).map(|i| F1(value(i, 1))).collect();
+                fx.world.entity_bulk(sample as u32).set(&f0).set(&f1).build()
+            }
+            (K::SpawnBatch, 4) => {
+                let f0: Vec<F0> = (0..sample).map(|i| F0(value(i, 0))).collect();
+                let f1: Vec<F1> = (0..sample).map(|i| F1(value(i, 1))).collect();
+                let f2: Vec<F2> = (0..sample).map(|i| F2(value(i, 2))).collect();
+                let f3: Vec<F3> = (0..sample).map(|i| F3(value(i, 3))).collect();
+                fx.world
+                    .entity_bulk(sample as u32)
+                    .set(&f0)
+                    .set(&f1)
+                    .set(&f2)
+                    .set(&f3)
+                    .build()
+            }
+            (K::SpawnBatch, 8) => {
+                let f0: Vec<F0> = (0..sample).map(|i| F0(value(i, 0))).collect();
+                let f1: Vec<F1> = (0..sample).map(|i| F1(value(i, 1))).collect();
+                let f2: Vec<F2> = (0..sample).map(|i| F2(value(i, 2))).collect();
+                let f3: Vec<F3> = (0..sample).map(|i| F3(value(i, 3))).collect();
+                let f4: Vec<F4> = (0..sample).map(|i| F4(value(i, 4))).collect();
+                let f5: Vec<F5> = (0..sample).map(|i| F5(value(i, 5))).collect();
+                let f6: Vec<F6> = (0..sample).map(|i| F6(value(i, 6))).collect();
+                let f7: Vec<F7> = (0..sample).map(|i| F7(value(i, 7))).collect();
+                fx.world
+                    .entity_bulk(sample as u32)
+                    .set(&f0)
+                    .set(&f1)
+                    .set(&f2)
+                    .set(&f3)
+                    .set(&f4)
+                    .set(&f5)
+                    .set(&f6)
+                    .set(&f7)
+                    .build()
+            }
+            _ => (0..sample)
+                .map(|i| spawn_dense(&fx.world, i, spec.components))
+                .collect(),
+        };
+        for (i, &e) in entities.iter().enumerate() {
+            let entity = fx.world.entity_from_id(e);
+            if spec.components >= 1 {
+                expect_creation_component(
+                    i,
+                    "F0",
+                    entity.try_get::<&F0>(|c| c.0),
+                    value(i, 0),
+                )?;
+            }
+            if spec.components >= 2 {
+                expect_creation_component(
+                    i,
+                    "F1",
+                    entity.try_get::<&F1>(|c| c.0),
+                    value(i, 1),
+                )?;
+            }
+            if spec.components >= 4 {
+                expect_creation_component(
+                    i,
+                    "F2",
+                    entity.try_get::<&F2>(|c| c.0),
+                    value(i, 2),
+                )?;
+                expect_creation_component(
+                    i,
+                    "F3",
+                    entity.try_get::<&F3>(|c| c.0),
+                    value(i, 3),
+                )?;
+            }
+        }
+        Ok(())
+    }
+
     pub(in crate::harness::adapters) fn add_comp(world: &World, e: Entity, k: usize, i: usize) {
         let _ = set_comp(world.entity_from_id(e), k, i);
     }
@@ -695,11 +785,31 @@ pub(super) mod type_flecs {
     use super::*;
     use flecs_ecs::prelude::*;
 
+    fn generated_value(
+        world: &World,
+        entity: flecs_ecs::prelude::Entity,
+        k: usize,
+    ) -> Option<u64> {
+        let entity = world.entity_from_id(entity);
+        match k {
+            2 => entity.try_get::<&Ty2>(|c| c.0),
+            3 => entity.try_get::<&Ty3>(|c| c.0),
+            4 => entity.try_get::<&Ty4>(|c| c.0),
+            5 => entity.try_get::<&Ty5>(|c| c.0),
+            6 => entity.try_get::<&Ty6>(|c| c.0),
+            7 => entity.try_get::<&Ty7>(|c| c.0),
+            8 => entity.try_get::<&Ty8>(|c| c.0),
+            9 => entity.try_get::<&Ty9>(|c| c.0),
+            _ => None,
+        }
+    }
+
     pub struct Fixture {
         read: Query<(&'static Ty0, &'static Ty1)>,
         write: Query<(&'static mut Ty0, &'static Ty1)>,
         scratch: Vec<flecs_ecs::prelude::Entity>,
         entities: Vec<flecs_ecs::prelude::Entity>,
+        types: usize,
         par_read: Option<std::sync::Arc<(std::sync::Mutex<f64>, std::sync::atomic::AtomicU64)>>,
         pub world: World,
     }
@@ -711,7 +821,7 @@ pub(super) mod type_flecs {
         const NAME: &'static str = "flecs";
         const ALLOCS_OBSERVABLE: bool = false;
 
-        fn empty(_n: usize, _types: usize, op: TypeOp) -> Fixture {
+        fn empty(_n: usize, types: usize, op: TypeOp) -> Fixture {
             let world = World::new();
             let read = world
                 .query::<(&'static Ty0, &'static Ty1)>()
@@ -765,6 +875,7 @@ pub(super) mod type_flecs {
                 write,
                 scratch: Vec::new(),
                 entities: Vec::new(),
+                types,
                 par_read,
                 world,
             }
@@ -787,7 +898,7 @@ pub(super) mod type_flecs {
 
         fn spawn(fx: &mut Fixture, n: usize, types: usize) -> u64 {
             for i in 0..n {
-                let e = fx.world.entity().set(Ty0(0)).set(Ty1(0)).id();
+                let e = fx.world.entity().set(Ty0(1)).set(Ty1(2)).id();
                 FLECS_SET[varying_type(i, types)](&fx.world, e);
             }
             n as u64
@@ -796,7 +907,7 @@ pub(super) mod type_flecs {
         fn spawn_for_despawn(fx: &mut Fixture, n: usize, types: usize) -> u64 {
             fx.entities.reserve(n);
             for i in 0..n {
-                let e = fx.world.entity().set(Ty0(0)).set(Ty1(0)).id();
+                let e = fx.world.entity().set(Ty0(1)).set(Ty1(2)).id();
                 FLECS_SET[varying_type(i, types)](&fx.world, e);
                 fx.entities.push(e);
             }
@@ -879,8 +990,26 @@ pub(super) mod type_flecs {
         }
 
         fn validate_run(fx: &mut Fixture, op: TypeOp) -> Result<(), String> {
-            if op == TypeOp::Despawn {
-                check_despawned(&fx.entities, |entity| fx.world.is_alive(entity))?;
+            match op {
+                TypeOp::Despawn => {
+                    check_despawned(&fx.entities, |entity| fx.world.is_alive(entity))?;
+                }
+                TypeOp::Spawn => {
+                    let sample = fx.entities.len().min(8);
+                    for (i, &entity) in fx.entities.iter().take(sample).enumerate() {
+                        let view = fx.world.entity_from_id(entity);
+                        expect_type_payload(i, "Ty0", view.try_get::<&Ty0>(|c| c.0), 1)?;
+                        expect_type_payload(i, "Ty1", view.try_get::<&Ty1>(|c| c.0), 2)?;
+                        let k = varying_type(i, fx.types);
+                        expect_type_payload(
+                            i,
+                            &format!("Ty{k}"),
+                            generated_value(&fx.world, entity, k),
+                            k as u64 + 3,
+                        )?;
+                    }
+                }
+                _ => {}
             }
             Ok(())
         }

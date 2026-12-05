@@ -356,6 +356,7 @@ pub(super) mod shipyard_arm {
 
         fn validate_run(fx: &mut Fixture, spec: &FixtureSpec) -> Result<(), String> {
             match spec.kind {
+                K::SpawnBundle | K::SpawnBatch => validate_creation_sample(fx, spec),
                 K::ParWriteComponents => {
                     let entities = &fx.entities;
                     let world = &fx.world;
@@ -429,6 +430,85 @@ pub(super) mod shipyard_arm {
         }
     }
 
+    pub(in crate::harness::adapters) fn validate_creation_sample(
+        fx: &mut Fixture,
+        spec: &FixtureSpec,
+    ) -> Result<(), String> {
+        let sample = spec.entities.min(8);
+        let entities: Vec<EntityId> = match (spec.kind, spec.components) {
+            (K::SpawnBatch, 1) => fx
+                .world
+                .bulk_add_entity((0..sample).map(|i| (C0(value(i, 0)),)))
+                .collect(),
+            (K::SpawnBatch, 2) => fx
+                .world
+                .bulk_add_entity((0..sample).map(|i| (C0(value(i, 0)), C1(value(i, 1)))))
+                .collect(),
+            (K::SpawnBatch, 4) => fx
+                .world
+                .bulk_add_entity((0..sample).map(|i| {
+                    (
+                        C0(value(i, 0)),
+                        C1(value(i, 1)),
+                        C2(value(i, 2)),
+                        C3(value(i, 3)),
+                    )
+                }))
+                .collect(),
+            (K::SpawnBatch, 8) => fx
+                .world
+                .bulk_add_entity((0..sample).map(|i| {
+                    (
+                        C0(value(i, 0)),
+                        C1(value(i, 1)),
+                        C2(value(i, 2)),
+                        C3(value(i, 3)),
+                        C4(value(i, 4)),
+                        C5(value(i, 5)),
+                        C6(value(i, 6)),
+                        C7(value(i, 7)),
+                    )
+                }))
+                .collect(),
+            _ => (0..sample)
+                .map(|i| spawn_dense(&mut fx.world, i, spec.components))
+                .collect(),
+        };
+        for (i, &e) in entities.iter().enumerate() {
+            if spec.components >= 1 {
+                expect_creation_component(
+                    i,
+                    "C0",
+                    fx.world.get::<&C0>(e).ok().map(|c| c.0),
+                    value(i, 0),
+                )?;
+            }
+            if spec.components >= 2 {
+                expect_creation_component(
+                    i,
+                    "C1",
+                    fx.world.get::<&C1>(e).ok().map(|c| c.0),
+                    value(i, 1),
+                )?;
+            }
+            if spec.components >= 4 {
+                expect_creation_component(
+                    i,
+                    "C2",
+                    fx.world.get::<&C2>(e).ok().map(|c| c.0),
+                    value(i, 2),
+                )?;
+                expect_creation_component(
+                    i,
+                    "C3",
+                    fx.world.get::<&C3>(e).ok().map(|c| c.0),
+                    value(i, 3),
+                )?;
+            }
+        }
+        Ok(())
+    }
+
     pub(in crate::harness::adapters) fn add_comp(world: &mut World, e: EntityId, k: usize, i: usize) {
         match k {
             0 => { world.add_component(e, (C0(value(i, 0)),)); }
@@ -463,10 +543,25 @@ pub(super) mod type_shipyard {
     use rayon::prelude::ParallelIterator;
     use shipyard::{IntoIter, View, ViewMut, World};
 
+    fn generated_value(world: &World, entity: shipyard::EntityId, k: usize) -> Option<u64> {
+        match k {
+            2 => world.get::<&Ty2>(entity).ok().map(|c| c.0),
+            3 => world.get::<&Ty3>(entity).ok().map(|c| c.0),
+            4 => world.get::<&Ty4>(entity).ok().map(|c| c.0),
+            5 => world.get::<&Ty5>(entity).ok().map(|c| c.0),
+            6 => world.get::<&Ty6>(entity).ok().map(|c| c.0),
+            7 => world.get::<&Ty7>(entity).ok().map(|c| c.0),
+            8 => world.get::<&Ty8>(entity).ok().map(|c| c.0),
+            9 => world.get::<&Ty9>(entity).ok().map(|c| c.0),
+            _ => None,
+        }
+    }
+
     pub struct Fixture {
         pub world: World,
         scratch: Vec<shipyard::EntityId>,
         entities: Vec<shipyard::EntityId>,
+        types: usize,
     }
 
     pub struct B;
@@ -479,7 +574,7 @@ pub(super) mod type_shipyard {
             !matches!(op, TypeOp::ReadBlock | TypeOp::WriteBlock)
         }
 
-        fn empty(_n: usize, _types: usize, op: TypeOp) -> Fixture {
+        fn empty(_n: usize, types: usize, op: TypeOp) -> Fixture {
             if matches!(op, TypeOp::ParWriteHeavy | TypeOp::ParReadHeavy) {
                 let _ = rayon::ThreadPoolBuilder::new()
                     .num_threads(parallel_threads())
@@ -489,6 +584,7 @@ pub(super) mod type_shipyard {
                 world: World::new(),
                 scratch: Vec::new(),
                 entities: Vec::new(),
+                types,
             }
         }
 
@@ -509,7 +605,7 @@ pub(super) mod type_shipyard {
 
         fn spawn(fx: &mut Fixture, n: usize, types: usize) -> u64 {
             for i in 0..n {
-                let e = fx.world.add_entity((Ty0(0), Ty1(0)));
+                let e = fx.world.add_entity((Ty0(1), Ty1(2)));
                 SHIPYARD_ADD[varying_type(i, types)](&mut fx.world, e);
             }
             n as u64
@@ -518,7 +614,7 @@ pub(super) mod type_shipyard {
         fn spawn_for_despawn(fx: &mut Fixture, n: usize, types: usize) -> u64 {
             fx.entities.reserve(n);
             for i in 0..n {
-                let e = fx.world.add_entity((Ty0(0), Ty1(0)));
+                let e = fx.world.add_entity((Ty0(1), Ty1(2)));
                 SHIPYARD_ADD[varying_type(i, types)](&mut fx.world, e);
                 fx.entities.push(e);
             }
@@ -585,9 +681,36 @@ pub(super) mod type_shipyard {
         }
 
         fn validate_run(fx: &mut Fixture, op: TypeOp) -> Result<(), String> {
-            if op == TypeOp::Despawn {
-                let entities = &fx.entities;
-                check_despawned(entities, |entity| fx.world.is_entity_alive(entity))?;
+            match op {
+                TypeOp::Despawn => {
+                    let entities = &fx.entities;
+                    check_despawned(entities, |entity| fx.world.is_entity_alive(entity))?;
+                }
+                TypeOp::Spawn => {
+                    let sample = fx.entities.len().min(8);
+                    for (i, &entity) in fx.entities.iter().take(sample).enumerate() {
+                        expect_type_payload(
+                            i,
+                            "Ty0",
+                            fx.world.get::<&Ty0>(entity).ok().map(|c| c.0),
+                            1,
+                        )?;
+                        expect_type_payload(
+                            i,
+                            "Ty1",
+                            fx.world.get::<&Ty1>(entity).ok().map(|c| c.0),
+                            2,
+                        )?;
+                        let k = varying_type(i, fx.types);
+                        expect_type_payload(
+                            i,
+                            &format!("Ty{k}"),
+                            generated_value(&fx.world, entity, k),
+                            k as u64 + 3,
+                        )?;
+                    }
+                }
+                _ => {}
             }
             Ok(())
         }

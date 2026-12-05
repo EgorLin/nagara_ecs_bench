@@ -46,9 +46,6 @@ pub trait Backend {
     /// check, so a lane can prove the operation touched or removed the actual
     /// rows instead of only returning the advertised count. The default has no
     /// extra checks.
-    ///
-    /// TODO(gate0): only Nagara implements the creation payload postcondition
-    /// (SpawnBundle/SpawnBatch); the other adapters keep the default no-op.
     fn validate_run(_fx: &mut Self::Fixture, _spec: &FixtureSpec) -> Result<(), String> {
         Ok(())
     }
@@ -291,6 +288,38 @@ pub(super) fn check_despawned<E: Copy>(
         }
     }
     Ok(())
+}
+
+/// Untimed creation-sample postcondition for one `[f32; 2]` component.
+pub(super) fn expect_creation_component(
+    entity: usize,
+    component: &str,
+    actual: Option<[f32; 2]>,
+    expected: [f32; 2],
+) -> Result<(), String> {
+    match actual {
+        Some(value) if value == expected => Ok(()),
+        Some(value) => Err(format!(
+            "creation sample entity {entity} {component}={value:?}; expected {expected:?}"
+        )),
+        None => Err(format!("creation sample entity {entity} has no {component}")),
+    }
+}
+
+/// Untimed type-lane postcondition for one generated `u64` payload.
+pub(super) fn expect_type_payload(
+    entity: usize,
+    component: &str,
+    actual: Option<u64>,
+    expected: u64,
+) -> Result<(), String> {
+    match actual {
+        Some(value) if value == expected => Ok(()),
+        Some(value) => Err(format!(
+            "type spawn entity {entity} {component}={value}; expected {expected}"
+        )),
+        None => Err(format!("type spawn entity {entity} has no {component}")),
+    }
 }
 
 // --------------------------------------------------------- scoped observation
