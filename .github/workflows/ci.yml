@@ -33,3 +33,35 @@ jobs:
         run: cargo build
       - name: Python report tests
         run: python3 -m unittest discover -s tests -v
+
+  bench-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install system dependencies (libclang for flecs_ecs_sys)
+        run: sudo apt-get update && sudo apt-get install -y libclang-dev clang
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-bench-smoke-cargo-${{ hashFiles('Cargo.lock') }}
+      - name: Build release
+        run: cargo build --release
+      # Tiny probes only; the full gate sweep is run manually (see docs/bench-changes.md).
+      - name: Creation smoke probe
+        run: >
+          cargo run --release -- --family creation --workload spawn_batch
+          --entities 1000 --components 2 --protocol probe
+          --arms nagara_ecs,hecs --csv /tmp/smoke-spawn.csv
+      - name: Iteration smoke probe
+        run: >
+          cargo run --release -- --family iteration --workload read_components
+          --entities 10000 --components 2 --types 1 --protocol probe
+          --arms nagara_ecs,hecs --csv /tmp/smoke-read.csv
+      - name: Verify smoke CSVs are non-empty
+        run: |
+          test -s /tmp/smoke-spawn.csv
+          test -s /tmp/smoke-read.csv
