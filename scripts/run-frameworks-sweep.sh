@@ -52,7 +52,7 @@ for n in "${entities[@]}"; do
 done
 total=${#jobs[@]}
 
-cargo build --release
+cargo build --release --bin nagara_ecs_bench
 core=$("$bin" --manifest "$manifest" --print-pinned-core)
 mkdir -p results
 

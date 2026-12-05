@@ -50,7 +50,15 @@ def main() -> None:
     parser.add_argument(
         "--no-pin",
         action="store_true",
-        help="Do not wrap single-core runs with taskset even if available",
+        help="Do not wrap runs with taskset even if available",
+    )
+    parser.add_argument(
+        "--parallel-cores",
+        default=os.environ.get("PARALLEL_CORES"),
+        help=(
+            "CPU set for parallel-family runs (taskset syntax, e.g. 0-3). "
+            "Defaults to PARALLEL_CORES or 0-3 when the host has >=4 CPUs."
+        ),
     )
     parser.add_argument(
         "--report",
@@ -60,7 +68,7 @@ def main() -> None:
     args = parser.parse_args()
 
     print("Building nagara_ecs_bench in release mode...", file=sys.stderr)
-    run_step(["cargo", "build", "--release"])
+    run_step(["cargo", "build", "--release", "--bin", "nagara_ecs_bench"])
 
     bin_path = binary_path()
     core = subprocess.check_output(
@@ -70,6 +78,10 @@ def main() -> None:
     ).strip()
 
     taskset = None if args.no_pin else shutil.which("taskset")
+    parallel_cores = args.parallel_cores
+    if taskset and not parallel_cores:
+        ncpu = os.cpu_count() or 1
+        parallel_cores = "0-3" if ncpu >= 4 else (f"0-{ncpu - 1}" if ncpu > 1 else "0")
     out_dir = Path(args.output_dir)
     if not out_dir.is_absolute():
         out_dir = ROOT / out_dir
@@ -108,7 +120,11 @@ def main() -> None:
             cmd.extend(["--workload", wl, "--components", "2", "--types", TYPES])
 
         if fam == "parallel":
-            label += " unpinned"
+            if taskset:
+                label += f" cores={parallel_cores}"
+                cmd = [taskset, "-c", parallel_cores, *cmd, "--core", core]
+            else:
+                label += " unpinned (taskset unavailable)"
         elif taskset:
             label += f" core={core}"
             cmd = [taskset, "-c", core, *cmd, "--core", core]
