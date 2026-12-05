@@ -26,7 +26,11 @@ cargo run --release -p nagara_ecs_micro -- --cell all --n 1000 --rounds 2 --csv 
 ```
 
 `nagara_ecs_micro` is a separate workspace member with only the `nagara_ecs`
-dependency, so it does not compile bevy/flecs/shipyard/rayon.
+dependency, so it does not compile bevy/flecs/shipyard/rayon. Measured on the
+4C/8T audit host: ~10 s cold release build, ~6.5 s with `nagara_ecs` cached,
+0.04 s no-op — versus ~12 min when the micro binary lived in the bench crate.
+T=1024 is capped at T=64 in the micro crate: 1024 monomorphized `spawn_id`
+instantiations alone cost ~2 min. Use the main bench type lane for T=1024.
 
 ## Optional local speedups
 

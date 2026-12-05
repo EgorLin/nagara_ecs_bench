@@ -28,7 +28,7 @@ cross-framework rankings; they measure patterns the main matrix does not cover.
 | blocks | `iter` vs `dense` vs `blocks` on dense/fragmented data | Implemented in `nagara_ecs_micro` |
 | bulk despawn | `World::despawn_batch` vs per-entity vs `Query::despawn_batch` | Implemented in `nagara_ecs_micro` |
 | sparse Changed | Non-block-aligned `Changed` over-reporting | Implemented in `nagara_ecs_micro` |
-| clustered types | Interleaved vs clustered decoy types, live bytes/pages | Implemented in `nagara_ecs_micro` |
+| clustered types | Interleaved vs clustered decoy types, live bytes/pages, T=8/32/64. T=1024 stays in the main bench type lane because 1024 monomorphized `spawn_id` instantiations cost ~2m in the micro crate. | Implemented in `nagara_ecs_micro` |
 | mixed bundles | Alternating bundle shapes vs single shape | Implemented in `nagara_ecs_micro` |
 
 Run them with:
@@ -37,6 +37,13 @@ Run them with:
 cargo run --release -p nagara_ecs_micro -- --cell all --n 10000 --rounds 3 \
   --csv results/micro.csv
 ```
+
+The split crate depends only on `nagara_ecs`. Measured release build: ~10 s
+cold, ~6.5 s with `nagara_ecs` cached, 0.04 s no-op, versus ~12 min when the
+micro binary lived inside the bench crate and pulled bevy/flecs/shipyard/rayon.
+The memory cells (`clustered_types`) are best run in isolation or at a fixed N;
+per-entity bytes include fixed per-column overhead and are not comparable across
+different N.
 
 ## CI and Miri
 
