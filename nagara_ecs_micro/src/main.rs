@@ -1,25 +1,33 @@
 //! Gate 0 micro-benchmark harness for `nagara_ecs` (crates.io 0.1.0).
 //!
-//! Standalone, nagara-only micro cells. This is *not* a cross-framework
-//! ranking: every cell exists to isolate one cost (query construction,
-//! iteration style, block iteration, despawn paths, block-granular change
-//! marks, type-lane memory, bundle-shape spawn) at small and medium N.
+//! Lightweight standalone crate: the only dependency is `nagara_ecs`, so a
+//! release build takes seconds instead of the full cross-framework tree.
+//! nagara-only micro cells; this is *not* a cross-framework ranking. Every
+//! cell exists to isolate one cost (query construction, iteration style,
+//! block iteration, despawn paths, block-granular change marks, type-lane
+//! memory, bundle-shape spawn) at small and medium N.
 //!
 //! Usage:
 //!
 //! ```text
-//! cargo run --release --bin micro -- --cell all --n 100000 --rounds 5 --csv results/micro.csv
+//! cargo run --release -p nagara_ecs_micro -- --cell all --n 100000 --rounds 5 --csv results/micro.csv
 //! ```
 
 use std::hint::black_box;
 use std::time::Instant;
 
 use nagara_ecs::{Changed, Entity, Query, TrackMask, World, WorldBuilder, WorldConfig, query};
-use nagara_ecs_bench::harness::adapters::generated::{
-    NAGARA_CREATE, Ty0, Ty1, nagara_declare_types,
-};
-use nagara_ecs_bench::harness::alloc::{CountingAllocator, alloc_snapshot};
-use nagara_ecs_bench::harness::chunk_aligned_capacity;
+
+mod alloc;
+
+/// Build-generated `TyK` types for the `clustered_types` cell.
+#[allow(dead_code)]
+mod generated {
+    include!(concat!(env!("OUT_DIR"), "/type_defs.rs"));
+}
+
+use crate::alloc::{CountingAllocator, alloc_snapshot};
+use crate::generated::{NAGARA_CREATE, Ty0, Ty1, nagara_declare_types};
 
 #[global_allocator]
 static GLOBAL: CountingAllocator = CountingAllocator;
@@ -51,6 +59,12 @@ struct C2([f32; 2]);
 impl nagara_ecs::Component for C0 {}
 impl nagara_ecs::Component for C1 {}
 impl nagara_ecs::Component for C2 {}
+
+/// Rounds `n` up to a `nagara_ecs` chunk-aligned world capacity (4096 slots).
+/// Local copy of `nagara_ecs_bench::harness::chunk_aligned_capacity`.
+fn chunk_aligned_capacity(n: usize) -> usize {
+    n.max(4096).div_ceil(4096) * 4096
+}
 
 /// Chunk-aligned builder with `base_clusters: 1`, matching the main harness.
 fn builder_for(n: usize) -> WorldBuilder {
@@ -688,14 +702,15 @@ fn cell_sparse_changed(rows: &mut Vec<Row>, n: usize, rounds: usize) {
 }
 
 /// Type counts exercised by `clustered_types`. The generated `TyK` types
-/// come from the bench crate's `OUT_DIR` (already compiled), so 1024 types
-/// costs nothing extra to build here.
-const CLUSTERED_TS: &[usize] = &[8, 32, 64, 1024];
+/// come from this crate's `OUT_DIR`. T=1024 (supported by the bench crate,
+/// which compiles its table inside the lib) is intentionally capped at 64
+/// here to keep the release build at seconds; see README.
+const CLUSTERED_TS: &[usize] = &[8, 32, 64];
 
 /// `clustered_types`: N entities each carrying fixed `(Ty0, Ty1)` plus one
 /// decoy type. `interleaved` rotates the decoy per entity; `clustered`
 /// assigns contiguous entity ranges to each decoy. Compares allocator-live
-/// bytes per entity and the read time of the fixed pair.
+/// bytes per entity and the read time of the fixed pair for T in {8, 32, 64}.
 fn cell_clustered_types(rows: &mut Vec<Row>, n: usize, rounds: usize) {
     if n == 0 {
         skip_row(rows, "clustered_types");
@@ -925,11 +940,11 @@ struct Cli {
 }
 
 fn print_usage() {
-    println!("nagara_ecs micro benchmark harness (Gate 0; nagara-only)");
+    println!("nagara_ecs micro benchmark harness (Gate 0; nagara-only; nagara_ecs_micro crate)");
     println!();
     println!("USAGE:");
     println!(
-        "  cargo run --release --bin micro -- --cell all --n 100000 --rounds 5 --csv results/micro.csv"
+        "  cargo run --release -p nagara_ecs_micro -- --cell all --n 100000 --rounds 5 --csv results/micro.csv"
     );
     println!();
     println!("FLAGS:");

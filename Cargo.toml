@@ -1,3 +1,7 @@
+[workspace]
+members = [".", "nagara_ecs_micro"]
+resolver = "3"
+
 [package]
 name = "nagara_ecs_bench"
 version = "0.1.0"

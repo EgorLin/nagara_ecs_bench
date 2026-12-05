@@ -1,0 +1,113 @@
+//! Counting allocator and allocation snapshots.
+//!
+//! Local copy of `nagara_ecs_bench::harness::alloc` so this crate depends on
+//! nothing but `nagara_ecs`.
+
+use std::alloc::{GlobalAlloc, Layout as AllocLayout, System};
+use std::sync::atomic::{AtomicU64, Ordering};
+
+pub static ALLOCS: AtomicU64 = AtomicU64::new(0);
+pub static ALLOC_BYTES: AtomicU64 = AtomicU64::new(0);
+pub static DEALLOCS: AtomicU64 = AtomicU64::new(0);
+pub static DEALLOC_BYTES: AtomicU64 = AtomicU64::new(0);
+pub static LIVE_BYTES: AtomicU64 = AtomicU64::new(0);
+pub static PEAK_BYTES: AtomicU64 = AtomicU64::new(0);
+
+pub struct CountingAllocator;
+
+#[inline]
+fn bump_peak(live: u64) {
+    let mut peak = PEAK_BYTES.load(Ordering::Relaxed);
+    while live > peak {
+        match PEAK_BYTES.compare_exchange_weak(
+            peak,
+            live,
+            Ordering::Relaxed,
+            Ordering::Relaxed,
+        ) {
+            Ok(_) => break,
+            Err(observed) => peak = observed,
+        }
+    }
+}
+
+unsafe impl GlobalAlloc for CountingAllocator {
+    unsafe fn alloc(&self, layout: AllocLayout) -> *mut u8 {
+        let ptr = unsafe { System.alloc(layout) };
+        if !ptr.is_null() {
+            ALLOCS.fetch_add(1, Ordering::Relaxed);
+            ALLOC_BYTES.fetch_add(layout.size() as u64, Ordering::Relaxed);
+            let live = LIVE_BYTES.fetch_add(layout.size() as u64, Ordering::Relaxed)
+                + layout.size() as u64;
+            bump_peak(live);
+        }
+        ptr
+    }
+
+    unsafe fn dealloc(&self, ptr: *mut u8, layout: AllocLayout) {
+        unsafe { System.dealloc(ptr, layout) };
+        DEALLOCS.fetch_add(1, Ordering::Relaxed);
+        DEALLOC_BYTES.fetch_add(layout.size() as u64, Ordering::Relaxed);
+        LIVE_BYTES.fetch_sub(layout.size() as u64, Ordering::Relaxed);
+    }
+
+    unsafe fn realloc(
+        &self,
+        ptr: *mut u8,
+        layout: AllocLayout,
+        new_size: usize,
+    ) -> *mut u8 {
+        let new_ptr = unsafe { System.realloc(ptr, layout, new_size) };
+        if !new_ptr.is_null() {
+            ALLOCS.fetch_add(1, Ordering::Relaxed);
+            ALLOC_BYTES.fetch_add(new_size as u64, Ordering::Relaxed);
+            DEALLOC_BYTES.fetch_add(layout.size() as u64, Ordering::Relaxed);
+            let after_sub = LIVE_BYTES.fetch_sub(layout.size() as u64, Ordering::Relaxed)
+                - layout.size() as u64;
+            let live = after_sub + new_size as u64;
+            LIVE_BYTES.fetch_add(new_size as u64, Ordering::Relaxed);
+            bump_peak(live);
+        }
+        new_ptr
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct AllocSnapshot {
+    pub allocs: u64,
+    pub bytes: u64,
+    pub deallocs: u64,
+    pub dealloc_bytes: u64,
+    pub live: u64,
+    pub peak: u64,
+}
+
+pub fn alloc_snapshot() -> AllocSnapshot {
+    AllocSnapshot {
+        allocs: ALLOCS.load(Ordering::Relaxed),
+        bytes: ALLOC_BYTES.load(Ordering::Relaxed),
+        deallocs: DEALLOCS.load(Ordering::Relaxed),
+        dealloc_bytes: DEALLOC_BYTES.load(Ordering::Relaxed),
+        live: LIVE_BYTES.load(Ordering::Relaxed),
+        peak: PEAK_BYTES.load(Ordering::Relaxed),
+    }
+}
+
+/// Resets the high-water mark to the current live byte count. Kept for parity
+/// with the bench harness; the micro cells snapshot counters instead.
+#[allow(dead_code)]
+pub fn reset_peak() {
+    PEAK_BYTES.store(LIVE_BYTES.load(Ordering::Relaxed), Ordering::Relaxed);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn snapshot_is_consistent() {
+        let snapshot = alloc_snapshot();
+        assert!(snapshot.live <= snapshot.peak);
+        assert!(snapshot.bytes >= snapshot.dealloc_bytes);
+    }
+}
