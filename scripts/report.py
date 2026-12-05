@@ -889,6 +889,31 @@ def _group_configs(
     return sorted(result, key=lambda item: item["id"])
 
 
+def _group_candidates(
+    cells: dict[tuple[str, ...], dict[str, object]],
+    level: str,
+    family: str,
+    workload: str,
+    lane: str,
+) -> list[dict[str, object]]:
+    """Every config belonging to the group, including non-gate cells.
+
+    ``_group_configs`` keeps only gate-valid cells for ranking, so it silently
+    drops invalid and unsupported configs.  The exclusion counters need the
+    full candidate set to explain why fewer configs were ranked.
+    """
+
+    result = []
+    for cell in cells.values():
+        params = cell["params"]
+        if params["family"] != family or cell["lane"] != lane:
+            continue
+        if level == "workload" and params["workload"] != workload:
+            continue
+        result.append(cell)
+    return sorted(result, key=lambda item: item["id"])
+
+
 def build_leaderboard_for_group(
     cells: dict[tuple[str, ...], dict[str, object]],
     level: str,
@@ -921,7 +946,12 @@ def build_leaderboard_for_group(
         return [], "no common gate-valid participants"
 
     included: dict[tuple[str, ...], dict[str, object]] = {}
-    excluded: list[tuple[dict[str, object], str]] = []
+    candidates = _group_candidates(cells, level, family, workload, lane)
+    excluded: list[tuple[dict[str, object], str]] = [
+        (cell, f"{cell['status']} config")
+        for cell in candidates
+        if cell["status"] != "gate"
+    ]
     all_zero_configs: list[str] = []
     mixed_zero_configs: list[str] = []
     total_rounds = 0

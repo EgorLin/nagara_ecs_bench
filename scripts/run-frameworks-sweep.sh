@@ -8,6 +8,21 @@ manifest="${MANIFEST:-matrix.toml}"
 entities=(1000 10000 100000)
 families=(creation mutation iteration write lookup)
 types=64,256,512,1024
+
+if [[ -z "${PARALLEL_CORES:-}" ]]; then
+  if command -v nproc >/dev/null 2>&1; then
+    ncpu=$(nproc)
+  else
+    ncpu=$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 1)
+  fi
+  if (( ncpu >= 4 )); then
+    PARALLEL_CORES="0-3"
+  elif (( ncpu > 1 )); then
+    PARALLEL_CORES="0-$((ncpu - 1))"
+  else
+    PARALLEL_CORES="0"
+  fi
+fi
 single_core_type_lanes=(
   creation/spawn_bundle
   mutation/despawn_all_entities
@@ -55,7 +70,12 @@ for i in "${!jobs[@]}"; do
   fi
 
   if [[ "$family" == parallel ]]; then
-    label+=" unpinned"
+    if command -v taskset >/dev/null 2>&1; then
+      label+=" cores=$PARALLEL_CORES"
+      cmd=(taskset -c "$PARALLEL_CORES" "${cmd[@]}")
+    else
+      label+=" unpinned (taskset unavailable, wanted cores=$PARALLEL_CORES)"
+    fi
   elif command -v taskset >/dev/null 2>&1; then
     label+=" core=$core"
     cmd=(taskset -c "$core" "${cmd[@]}" --core "$core")

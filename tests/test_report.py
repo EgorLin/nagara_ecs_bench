@@ -351,6 +351,52 @@ class ReportFrameworksTests(unittest.TestCase):
             self.assertIn("Gate-valid cells | 4", report_text)
             self.assertIn("Invalid cells | 1", report_text)
 
+    def test_excluded_config_count_includes_invalid_configs(self) -> None:
+        rows: list[dict[str, str]] = []
+        add_cell(
+            rows,
+            "iteration",
+            "read_components",
+            ns={"hecs": 100, "nagara_ecs": 200},
+            allocs={"hecs": "1", "nagara_ecs": "2"},
+            live={"hecs": "10", "nagara_ecs": "20"},
+        )
+        add_cell(
+            rows,
+            "iteration",
+            "read_changed",
+            ns={"hecs": None, "nagara_ecs": 50},
+            allocs={"hecs": "", "nagara_ecs": "0"},
+            live={"hecs": "", "nagara_ecs": "5"},
+            notes={
+                "hecs": "unsupported: no dynamic Changed filter",
+                "nagara_ecs": "count mismatch: expected 128, observed 1000",
+            },
+            validity={"hecs": "invalid", "nagara_ecs": "invalid"},
+        )
+
+        with tempfile.TemporaryDirectory() as temp:
+            temp_dir = Path(temp)
+            input_dir = write_input(temp_dir, rows)
+            output_dir = temp_dir / "report"
+            report.run_report([str(input_dir)], str(output_dir))
+
+            leaderboard = read_csv(output_dir / "leaderboard.csv")
+            family_rows = [
+                row
+                for row in leaderboard
+                if row["group_level"] == "family"
+                and row["group_id"] == "iteration/base"
+                and row["metric"] == "ns_op"
+            ]
+            self.assertTrue(family_rows)
+            for row in family_rows:
+                self.assertEqual(row["valid_config_count"], "1")
+                self.assertEqual(row["ranked_config_count"], "1")
+                self.assertEqual(row["excluded_config_count"], "1")
+                self.assertIn("iteration/read_changed", row["excluded_configs"])
+                self.assertIn("invalid config=1", row["note"])
+
     def test_conflicting_duplicate_round_marks_cell_invalid(self) -> None:
         rows: list[dict[str, str]] = []
         add_cell(

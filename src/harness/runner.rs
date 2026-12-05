@@ -353,6 +353,7 @@ fn measure_cell(
         .collect();
     let subject_spread = spread(&subject_values);
     let mut ratio_spread = 1.0f64;
+    let mut arm_spreads = Vec::with_capacity(arms.len());
     for arm in arms {
         let ratios: Vec<f64> = rounds
             .iter()
@@ -363,8 +364,11 @@ fn measure_cell(
                     .and_then(|row| row.ratio)
             })
             .collect();
-        ratio_spread = ratio_spread.max(spread(&ratios));
+        let arm_spread = spread(&ratios);
+        ratio_spread = ratio_spread.max(arm_spread);
+        arm_spreads.push(format!("{}:{arm_spread:.3}", arm.name));
     }
+    let arm_spread_note = format!("arm_spreads={}", arm_spreads.join(";"));
     let validity = if count_failed || (protocol.kind == ProtocolKind::Gate && !any_gate) {
         Validity::Invalid
     } else {
@@ -397,7 +401,7 @@ fn measure_cell(
                 row.after_drop_bytes = Some(report.after_drop_bytes);
                 row.validity = validity.as_str().to_string();
                 row.note = format!(
-                    "subject_spread={subject_spread:.3}; ratio_spread={ratio_spread:.3}"
+                    "subject_spread={subject_spread:.3}; ratio_spread={ratio_spread:.3}; {arm_spread_note}"
                 );
                 if !observable {
                     row.note.push_str("; allocs/bytes not observable: C allocator");

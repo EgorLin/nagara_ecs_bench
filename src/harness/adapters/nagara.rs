@@ -425,7 +425,7 @@ pub(super) mod nagara_arm {
                     match (&mut fx.prepared, components) {
                         (Prepared::Read(state), 1) => {
                             for (meta, run) in state.dense::<&C0>(world) {
-                                for a in run {
+                                for a in run.iter() {
                                     sum += a.0[0] as f64;
                                 }
                                 count += meta.len() as u64;
@@ -433,8 +433,8 @@ pub(super) mod nagara_arm {
                         }
                         (Prepared::Read(state), 2) => {
                             for (meta, (a, b)) in state.dense::<(&C0, &C1)>(world) {
-                                for index in 0..meta.len() {
-                                    sum += (a[index].0[0] + b[index].0[0]) as f64;
+                                for (x, y) in a.iter().zip(b.iter()) {
+                                    sum += (x.0[0] + y.0[0]) as f64;
                                 }
                                 count += meta.len() as u64;
                             }
@@ -451,8 +451,8 @@ pub(super) mod nagara_arm {
                     if let Prepared::Read(state) = &mut fx.prepared {
                         if spec.kind == K::ReadFragmentedBlock {
                             for (meta, (a, b)) in state.dense::<(&C0, &C1)>(world) {
-                                for index in 0..meta.len() {
-                                    sum += (a[index].0[0] + b[index].0[0]) as f64;
+                                for (x, y) in a.iter().zip(b.iter()) {
+                                    sum += (x.0[0] + y.0[0]) as f64;
                                 }
                                 count += meta.len() as u64;
                             }
@@ -684,6 +684,7 @@ pub(super) mod nagara_arm {
 
         fn validate_run(fx: &mut Fixture, spec: &FixtureSpec) -> Result<(), String> {
             match spec.kind {
+                K::SpawnBundle | K::SpawnBatch => validate_creation_sample(fx, spec),
                 K::ParWriteComponents => {
                     let entities = &fx.entities;
                     let world = &fx.world;
@@ -806,6 +807,77 @@ pub(super) mod nagara_arm {
         }
     }
 
+    /// Untimed creation-payload postcondition: spawn a small sample of the
+    /// standard creation cells and read the C0/C1 values back.
+    pub(in crate::harness::adapters) fn validate_creation_sample(
+        fx: &mut Fixture,
+        spec: &FixtureSpec,
+    ) -> Result<(), String> {
+        let sample = spec.entities.min(8);
+        let entities: Vec<Entity> = match (spec.kind, spec.components) {
+            (K::SpawnBatch, 1) => fx
+                .world
+                .spawn_batch((0..sample).map(|i| (C0(value(i, 0)),))),
+            (K::SpawnBatch, 2) => fx.world.spawn_batch(
+                (0..sample).map(|i| (C0(value(i, 0)), C1(value(i, 1)))),
+            ),
+            (K::SpawnBatch, 4) => fx.world.spawn_batch((0..sample).map(|i| {
+                (
+                    C0(value(i, 0)),
+                    C1(value(i, 1)),
+                    C2(value(i, 2)),
+                    C3(value(i, 3)),
+                )
+            })),
+            (K::SpawnBatch, 8) => fx.world.spawn_batch((0..sample).map(|i| {
+                (
+                    C0(value(i, 0)),
+                    C1(value(i, 1)),
+                    C2(value(i, 2)),
+                    C3(value(i, 3)),
+                    C4(value(i, 4)),
+                    C5(value(i, 5)),
+                    C6(value(i, 6)),
+                    C7(value(i, 7)),
+                )
+            })),
+            _ => (0..sample)
+                .map(|i| spawn_dense(&mut fx.world, i, spec.components))
+                .collect(),
+        };
+        for (i, &e) in entities.iter().enumerate() {
+            let entry = fx
+                .world
+                .entity(e)
+                .ok_or_else(|| format!("creation sample entity {i} is missing"))?;
+            if spec.components >= 1 {
+                let c0 = entry
+                    .get::<C0>()
+                    .map(|c| c.0)
+                    .ok_or_else(|| format!("creation sample entity {i} has no C0"))?;
+                let expected = value(i, 0);
+                if c0 != expected {
+                    return Err(format!(
+                        "creation sample entity {i} C0={c0:?}; expected {expected:?}"
+                    ));
+                }
+            }
+            if spec.components >= 2 {
+                let c1 = entry
+                    .get::<C1>()
+                    .map(|c| c.0)
+                    .ok_or_else(|| format!("creation sample entity {i} has no C1"))?;
+                let expected = value(i, 1);
+                if c1 != expected {
+                    return Err(format!(
+                        "creation sample entity {i} C1={c1:?}; expected {expected:?}"
+                    ));
+                }
+            }
+        }
+        Ok(())
+    }
+
     pub(in crate::harness::adapters) fn add_comp(world: &mut World, e: Entity, k: usize, i: usize, _components: usize) {
         entry_set(world, e, k, i);
     }
@@ -872,10 +944,30 @@ pub(super) mod type_nagara {
     use super::*;
     use nagara_ecs::{Query, World, WorldConfig, query};
 
+    /// Read the varying generated `TyK` payload for the first sample entities.
+    ///
+    /// `varying_type` keeps the first eight samples inside `Ty2..=Ty9` for every
+    /// supported type count, so this small match is enough for validation.
+    fn generated_value(world: &World, entity: nagara_ecs::Entity, k: usize) -> Option<u64> {
+        let entry = world.entity(entity)?;
+        match k {
+            2 => entry.get::<Ty2>().map(|c| c.0),
+            3 => entry.get::<Ty3>().map(|c| c.0),
+            4 => entry.get::<Ty4>().map(|c| c.0),
+            5 => entry.get::<Ty5>().map(|c| c.0),
+            6 => entry.get::<Ty6>().map(|c| c.0),
+            7 => entry.get::<Ty7>().map(|c| c.0),
+            8 => entry.get::<Ty8>().map(|c| c.0),
+            9 => entry.get::<Ty9>().map(|c| c.0),
+            _ => None,
+        }
+    }
+
     pub struct Fixture {
         pub world: World,
         scratch: Vec<nagara_ecs::Entity>,
         entities: Vec<nagara_ecs::Entity>,
+        types: usize,
         read: Query<()>,
         write: Query<()>,
     }
@@ -895,16 +987,28 @@ pub(super) mod type_nagara {
                 types,
             )
             .build();
-            let mut read = query::<()>();
-            read.update(&world);
-            let mut write = query::<()>();
-            write.update(&world);
             Fixture {
                 world,
                 scratch: Vec::new(),
                 entities: Vec::new(),
-                read,
-                write,
+                types,
+                read: query::<()>(),
+                write: query::<()>(),
+            }
+        }
+
+        fn prepare(fx: &mut Fixture) {
+            // `update` only binds the filter state; the cached chunk/data plan is
+            // built lazily by the first iterator. Construct throwaway iterators
+            // here so the timed pass pays neither the filter bind nor the plan
+            // rebuild.
+            fx.read.update(&fx.world);
+            {
+                let _ = fx.read.iter::<(&Ty0, &Ty1)>(&fx.world);
+            }
+            fx.write.update(&fx.world);
+            {
+                let _ = fx.write.iter_mut::<(&mut Ty0, &Ty1)>(&mut fx.world);
             }
         }
 
@@ -961,8 +1065,8 @@ pub(super) mod type_nagara {
             let mut sum = 0u64;
             let mut count = 0u64;
             for (meta, (a, b)) in fx.read.dense::<(&Ty0, &Ty1)>(world) {
-                for index in 0..meta.len() {
-                    sum = sum.wrapping_add(a[index].0 ^ b[index].0);
+                for (x, y) in a.iter().zip(b.iter()) {
+                    sum = sum.wrapping_add(x.0 ^ y.0);
                 }
                 count += meta.len() as u64;
             }
@@ -1022,8 +1126,42 @@ pub(super) mod type_nagara {
         }
 
         fn validate_run(fx: &mut Fixture, op: TypeOp) -> Result<(), String> {
-            if op == TypeOp::Despawn {
-                check_despawned(&fx.entities, |entity| fx.world.entity(entity).is_some())?;
+            match op {
+                TypeOp::Despawn => {
+                    check_despawned(&fx.entities, |entity| fx.world.entity(entity).is_some())?;
+                }
+                TypeOp::Spawn => {
+                    let sample = fx.entities.len().min(8);
+                    for (i, &entity) in fx.entities.iter().take(sample).enumerate() {
+                        let entry = fx
+                            .world
+                            .entity(entity)
+                            .ok_or_else(|| format!("type spawn entity {i} is missing"))?;
+                        let ty0 = entry
+                            .get::<Ty0>()
+                            .map(|c| c.0)
+                            .ok_or_else(|| format!("type spawn entity {i} has no Ty0"))?;
+                        let ty1 = entry
+                            .get::<Ty1>()
+                            .map(|c| c.0)
+                            .ok_or_else(|| format!("type spawn entity {i} has no Ty1"))?;
+                        if ty0 != 1 || ty1 != 2 {
+                            return Err(format!(
+                                "type spawn entity {i} has Ty0={ty0}, Ty1={ty1}; expected 1, 2"
+                            ));
+                        }
+                        let k = varying_type(i, fx.types);
+                        let actual = generated_value(&fx.world, entity, k)
+                            .ok_or_else(|| format!("type spawn entity {i} has no Ty{k}"))?;
+                        let expected = k as u64 + 3;
+                        if actual != expected {
+                            return Err(format!(
+                                "type spawn entity {i} has Ty{k}={actual}; expected {expected}"
+                            ));
+                        }
+                    }
+                }
+                _ => {}
             }
             Ok(())
         }

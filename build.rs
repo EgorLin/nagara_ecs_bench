@@ -36,8 +36,8 @@ fn main() {
         "/// Spawns an entity with one generated type, optionally alongside `Ty0` and `Ty1`.",
         "NAGARA_CREATE",
         "fn(&mut nagara_ecs::World, bool) -> nagara_ecs::Entity",
-        "|world, decoy| if decoy { world.spawn_id((Ty0(0), Ty1(0), Ty{k}(0))) } \
-         else { world.spawn_id((Ty{k}(0),)) }",
+        "|world, decoy| if decoy { world.spawn_id((Ty0(1), Ty1(2), Ty{k}({kplus}))) } \
+         else { world.spawn_id((Ty{k}({kplus}),)) }",
     );
     emit_table(
         &mut src,
@@ -69,28 +69,28 @@ fn main() {
         "/// Inserts one generated type in `hecs`.",
         "HECS_INSERT",
         "fn(&mut hecs::World, hecs::Entity)",
-        "|world, e| { world.insert_one(e, Ty{k}(0)).unwrap(); }",
+        "|world, e| { world.insert_one(e, Ty{k}({kplus})).unwrap(); }",
     );
     emit_table(
         &mut src,
         "/// Inserts one generated type in `bevy_ecs`.",
         "BEVY_INSERT",
         "fn(&mut bevy_ecs::world::World, bevy_ecs::entity::Entity)",
-        "|world, e| { world.entity_mut(e).insert(Ty{k}(0)); }",
+        "|world, e| { world.entity_mut(e).insert(Ty{k}({kplus})); }",
     );
     emit_table(
         &mut src,
         "/// Adds one generated type in `shipyard`.",
         "SHIPYARD_ADD",
         "fn(&mut shipyard::World, shipyard::EntityId)",
-        "|world, e| { world.add_component(e, Ty{k}(0)); }",
+        "|world, e| { world.add_component(e, Ty{k}({kplus})); }",
     );
     emit_table(
         &mut src,
         "/// Sets one generated type in `flecs_ecs`.",
         "FLECS_SET",
         "fn(&flecs_ecs::prelude::World, flecs_ecs::prelude::Entity)",
-        "|world, e| { world.entity_from_id(e).set(Ty{k}(0)); }",
+        "|world, e| { world.entity_from_id(e).set(Ty{k}({kplus})); }",
     );
 
     std::fs::write(out.join("type_defs.rs"), src).expect("write generated type table");
@@ -100,7 +100,10 @@ fn emit_table(src: &mut String, doc: &str, name: &str, ty: &str, body: &str) {
     writeln!(src, "{doc}").unwrap();
     writeln!(src, "pub static {name}: [{ty}; {TYPE_COUNT}] = [").unwrap();
     for k in 0..TYPE_COUNT {
-        writeln!(src, "    {},", body.replace("{k}", &k.to_string())).unwrap();
+        let body = body
+            .replace("{kplus}", &(k + 3).to_string())
+            .replace("{k}", &k.to_string());
+        writeln!(src, "    {body},").unwrap();
     }
     writeln!(src, "];").unwrap();
 }

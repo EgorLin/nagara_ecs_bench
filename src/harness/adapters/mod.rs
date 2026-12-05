@@ -135,7 +135,7 @@ fn type_count_error<A: TypeBackend>(op: TypeOp, n: usize, types: usize) -> Optio
     A::register(&mut fx, types);
     A::clear_scratch(&mut fx);
     let observed = match op {
-        TypeOp::Spawn => A::spawn(&mut fx, n, types),
+        TypeOp::Spawn => A::spawn_for_despawn(&mut fx, n, types),
         TypeOp::Despawn => {
             A::spawn_for_despawn(&mut fx, n, types);
             A::despawn(&mut fx, n)
@@ -199,6 +199,7 @@ fn measure_type_backend<A: TypeBackend>(
         A::register(&mut fx, types);
         A::clear_scratch(&mut fx);
         A::spawn(&mut fx, n, types);
+        A::prepare(&mut fx);
         fx
     };
     Some(match op {

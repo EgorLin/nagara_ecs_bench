@@ -2,7 +2,7 @@
 
 pub(super) use super::generated::{
     BEVY_INSERT, FLECS_SET, HECS_INSERT, NAGARA_CREATE, SHIPYARD_ADD,
-    Ty0, Ty1, nagara_declare_types,
+    Ty0, Ty1, Ty2, Ty3, Ty4, Ty5, Ty6, Ty7, Ty8, Ty9, nagara_declare_types,
 };
 pub(super) use crate::harness::chunk_aligned_capacity;
 pub(super) use crate::harness::report::{
@@ -46,6 +46,9 @@ pub trait Backend {
     /// check, so a lane can prove the operation touched or removed the actual
     /// rows instead of only returning the advertised count. The default has no
     /// extra checks.
+    ///
+    /// TODO(gate0): only Nagara implements the creation payload postcondition
+    /// (SpawnBundle/SpawnBatch); the other adapters keep the default no-op.
     fn validate_run(_fx: &mut Self::Fixture, _spec: &FixtureSpec) -> Result<(), String> {
         Ok(())
     }
@@ -368,6 +371,13 @@ pub trait TypeBackend {
     }
 
     fn empty(n: usize, types: usize, op: TypeOp) -> Self::Fixture;
+
+    /// Untimed query-plan preparation after the fixture has been populated.
+    ///
+    /// The timed pass must not pay for first-touch plan rebuilds. Backends with
+    /// cached query handles override this hook; the default is a no-op.
+    fn prepare(_fx: &mut Self::Fixture) {}
+
     /// First-touches every requested column/page through throwaway entities.
     /// For Nagara, the requested schema is declared in untimed `empty` setup;
     /// competitor registration paths are unchanged.
