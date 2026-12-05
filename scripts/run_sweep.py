@@ -81,7 +81,10 @@ def main() -> None:
     parallel_cores = args.parallel_cores
     if taskset and not parallel_cores:
         ncpu = os.cpu_count() or 1
-        parallel_cores = "0-3" if ncpu >= 4 else (f"0-{ncpu - 1}" if ncpu > 1 else "0")
+        # Parallel cells use the library's full thread count. Restricting this
+        # to physical cores (e.g. 0-3 on a 4C/8T host) starves 8 workers and
+        # makes the comparison invalid.
+        parallel_cores = f"0-{ncpu - 1}" if ncpu > 1 else "0"
     out_dir = Path(args.output_dir)
     if not out_dir.is_absolute():
         out_dir = ROOT / out_dir

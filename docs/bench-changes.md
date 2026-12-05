@@ -67,9 +67,11 @@ python3 scripts/run_sweep.py --protocol gate --output-dir results/gate0-baseline
 ```
 
 `run_sweep.py` now builds only `nagara_ecs_bench` and pins the parallel family
-with `PARALLEL_CORES` (default `0-3` on hosts with >=4 CPUs). Single-thread
-cells are pinned to the core reported by `--print-pinned-core`. Do not run this
-command as part of CI.
+with `PARALLEL_CORES` (default: all logical CPUs, `0..nproc-1`). Do not restrict
+it to physical cores: the library runs `available_parallelism` capped at 8
+workers, and starving them changes the result by ~2.4x. Single-thread cells are
+pinned to the core reported by `--print-pinned-core`. Do not run this command as
+part of CI.
 
 ## Miri targets
 

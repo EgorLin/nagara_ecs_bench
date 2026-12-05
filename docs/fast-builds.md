@@ -85,6 +85,7 @@ or from an agent; run it only when explicitly requested:
 python3 scripts/run_sweep.py --protocol gate --output-dir results/gate0-baseline --report
 ```
 
-Parallel cells are pinned by `PARALLEL_CORES` (default `0-3` on hosts with >=4
-CPUs). Single-thread cells are pinned to the core reported by
-`--print-pinned-core`.
+Parallel cells are pinned by `PARALLEL_CORES` (default: all logical CPUs,
+`0..nproc-1`). Restricting it to physical cores starves the library's worker
+pool and invalidates the comparison. Single-thread cells are pinned to the core
+reported by `--print-pinned-core`.

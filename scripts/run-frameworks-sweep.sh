@@ -15,9 +15,9 @@ if [[ -z "${PARALLEL_CORES:-}" ]]; then
   else
     ncpu=$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 1)
   fi
-  if (( ncpu >= 4 )); then
-    PARALLEL_CORES="0-3"
-  elif (( ncpu > 1 )); then
+  # Parallel cells use the library's full thread count. Pin them to all
+  # logical CPUs; restricting to physical cores starves 8 workers.
+  if (( ncpu > 1 )); then
     PARALLEL_CORES="0-$((ncpu - 1))"
   else
     PARALLEL_CORES="0"
