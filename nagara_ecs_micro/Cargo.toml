@@ -7,4 +7,4 @@ description = "Lightweight nagara-only micro benchmark harness for nagara_ecs"
 license = "MIT OR Apache-2.0"
 
 [dependencies]
-nagara_ecs = "0.1.0"
+nagara_ecs = "0.2.0"

@@ -1,4 +1,4 @@
-# Fairness & Methodology (`v1`)
+# Fairness & Methodology (`v2`)
 
 This document defines the measurement rules for `nagara_ecs_bench`. Every gate comparison must satisfy these rules so reported timings and memory numbers reflect framework behavior rather than harness artifacts.
 
@@ -6,7 +6,7 @@ This document defines the measurement rules for `nagara_ecs_bench`. Every gate c
 
 - **Gate profile (`--protocol gate`, default):**
   - `4` rounds total: round `0` is a full discarded warmup round; rounds `1..=3` are measured.
-  - `30` timed samples and `5` warmup samples per round.
+  - Up to `30` timed samples per round (`min_samples = 5`, stopping early once a round exceeds `1,500 ms` wall-clock including setup/teardown) and up to `5` warmup samples (capped to `1` when a warmup pass takes `>= 100 ms`), applied identically to all arms with actual `samples` and `warmup` recorded per CSV row.
   - Arms are interleaved round-major, rotating the starting arm (`(round + i) % n`) to cancel thermal or cache drift.
   - Stability limits: subject round-median spread (`max / min`) `<= 1.15`, and same-run ratio spread `<= 1.25`. Cells exceeding either limit are marked `invalid`.
 - **Probe profile (`--protocol probe`):**
@@ -20,7 +20,7 @@ All frameworks are installed from crates.io and pinned in [`Cargo.toml`](Cargo.t
 
 | Arm | Crate & Version | Role | Model |
 |---|---|---|---|
-| `nagara_ecs` | `nagara_ecs 0.1.0` | `subject` | Inverted Hierarchical Bitmap (256-slot pages) |
+| `nagara_ecs` | `nagara_ecs 0.2.0` | `subject` | Inverted Hierarchical Bitmap (256-slot pages) |
 | `hecs` | `hecs 0.11.2` | `gate` | Archetype |
 | `bevy_ecs` | `bevy_ecs 0.20.0` | `gate` | Archetype / table + opt-in `SparseSet` |
 | `shipyard` | `shipyard 0.11.5` | `gate` | Sparse set + grouping |

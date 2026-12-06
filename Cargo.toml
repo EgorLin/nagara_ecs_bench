@@ -12,7 +12,7 @@ license = "MIT OR Apache-2.0"
 readme = "README.md"
 
 [dependencies]
-nagara_ecs = "0.1.0"
+nagara_ecs = "0.2.0"
 hecs = "0.11.2"
 bevy_ecs = { version = "0.20", features = ["multi_threaded"] }
 bevy_tasks = { version = "0.20", features = ["multi_threaded"] }

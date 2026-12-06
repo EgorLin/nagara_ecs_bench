@@ -3,7 +3,7 @@ use super::common::*;
 pub(super) mod nagara_arm {
     use super::*;
     use nagara_ecs::{
-        Changed, Entity, Query, TrackMask, Without, World, WorldBuilder, WorldConfig, query,
+        Changed, Entity, Query, Read, TrackMask, Without, World, WorldBuilder, WorldConfig, Write,
     };
 
     pub(in crate::harness::adapters) fn entry_set(world: &mut World, id: Entity, k: usize, i: usize) {
@@ -42,18 +42,51 @@ pub(super) mod nagara_arm {
 
     pub(in crate::harness::adapters) enum Prepared {
         None,
-        Read(Query<()>),
-        ReadFiltered(Query<Without<C2>>),
-        ReadChanged(Query<Changed<C0>>),
-        Write(Query<()>),
-        Unused(Query<()>),
+        Read1(Query<Read<C0>, ()>),
+        Read2(Query<(Read<C0>, Read<C1>), ()>),
+        Read4(Query<(Read<C0>, Read<C1>, Read<C2>, Read<C3>), ()>),
+        Read8(
+            Query<
+                (
+                    Read<C0>,
+                    Read<C1>,
+                    Read<C2>,
+                    Read<C3>,
+                    Read<C4>,
+                    Read<C5>,
+                    Read<C6>,
+                    Read<C7>,
+                ),
+                (),
+            >,
+        ),
+        ReadFiltered(Query<(Read<C0>, Read<C1>), Without<C2>>),
+        ReadChanged(Query<(Read<C0>, Read<C1>), Changed<C0>>),
+        Write2(Query<(Write<C0>, Read<C1>), ()>),
+        Write4(Query<(Write<C0>, Read<C1>, Read<C2>, Read<C3>), ()>),
+        Write8(
+            Query<
+                (
+                    Write<C0>,
+                    Read<C1>,
+                    Read<C2>,
+                    Read<C3>,
+                    Read<C4>,
+                    Read<C5>,
+                    Read<C6>,
+                    Read<C7>,
+                ),
+                (),
+            >,
+        ),
+        Unused(Query<(Read<C0>, Read<C7>), ()>),
         Multi(Box<MultiPrepared>),
     }
 
     pub(in crate::harness::adapters) struct MultiPrepared {
-        c0: Query<()>,
-        c1: Query<()>,
-        both: Query<()>,
+        c0: Query<Read<C0>, ()>,
+        c1: Query<Read<C1>, ()>,
+        both: Query<(Read<C0>, Read<C1>), ()>,
     }
 
     pub struct Fixture {
@@ -125,71 +158,104 @@ pub(super) mod nagara_arm {
     }
 
     pub(in crate::harness::adapters) fn prepare(world: &mut World, kind: WorkloadKind, components: usize) -> Prepared {
-        let mut q = query::<()>();
         match kind {
             K::ReadComponents | K::ReadComponentsBlock | K::ParReadHeavy => match components {
                 1 => {
-                    let _ = q.iter::<&C0>(world).next();
-                    Prepared::Read(q)
+                    let mut q = Query::<Read<C0>, ()>::new();
+                    let _ = q.iter(world).next();
+                    Prepared::Read1(q)
                 }
                 2 => {
-                    let _ = q.iter::<(&C0, &C1)>(world).next();
-                    Prepared::Read(q)
+                    let mut q = Query::<(Read<C0>, Read<C1>), ()>::new();
+                    let _ = q.iter(world).next();
+                    Prepared::Read2(q)
                 }
                 4 => {
-                    let _ = q.iter::<(&C0, &C1, &C2, &C3)>(world).next();
-                    Prepared::Read(q)
+                    let mut q = Query::<(Read<C0>, Read<C1>, Read<C2>, Read<C3>), ()>::new();
+                    let _ = q.iter(world).next();
+                    Prepared::Read4(q)
                 }
                 8 => {
-                    let _ = q.iter::<(&C0, &C1, &C2, &C3, &C4, &C5, &C6, &C7)>(world).next();
-                    Prepared::Read(q)
+                    let mut q = Query::<
+                        (
+                            Read<C0>,
+                            Read<C1>,
+                            Read<C2>,
+                            Read<C3>,
+                            Read<C4>,
+                            Read<C5>,
+                            Read<C6>,
+                            Read<C7>,
+                        ),
+                        (),
+                    >::new();
+                    let _ = q.iter(world).next();
+                    Prepared::Read8(q)
                 }
                 _ => Prepared::None,
             },
             K::ReadFragmented | K::ReadFragmentedBlock => {
-                let _ = q.iter::<(&C0, &C1)>(world).next();
-                Prepared::Read(q)
+                let mut q = Query::<(Read<C0>, Read<C1>), ()>::new();
+                let _ = q.iter(world).next();
+                Prepared::Read2(q)
             }
             K::ReadFiltered => {
-                let mut q = query::<Without<C2>>();
-                let _ = q.iter::<(&C0, &C1)>(world).next();
+                let mut q = Query::<(Read<C0>, Read<C1>), Without<C2>>::new();
+                let _ = q.iter(world).next();
                 Prepared::ReadFiltered(q)
             }
             K::ReadChanged => {
-                let mut q = query::<Changed<C0>>();
-                let _ = q.iter::<(&C0, &C1)>(world).next();
+                let mut q = Query::<(Read<C0>, Read<C1>), Changed<C0>>::new();
+                let _ = q.iter(world).next();
                 Prepared::ReadChanged(q)
             }
             K::WriteComponents => match components {
                 2 => {
-                    let _ = q.iter_mut::<(&mut C0, &C1)>(world).next();
-                    Prepared::Write(q)
+                    let mut q = Query::<(Write<C0>, Read<C1>), ()>::new();
+                    let _ = q.iter_mut(world).next();
+                    Prepared::Write2(q)
                 }
                 4 => {
-                    let _ = q.iter_mut::<(&mut C0, &C1, &C2, &C3)>(world).next();
-                    Prepared::Write(q)
+                    let mut q = Query::<(Write<C0>, Read<C1>, Read<C2>, Read<C3>), ()>::new();
+                    let _ = q.iter_mut(world).next();
+                    Prepared::Write4(q)
                 }
                 8 => {
-                    let _ = q.iter_mut::<(&mut C0, &C1, &C2, &C3, &C4, &C5, &C6, &C7)>(world).next();
-                    Prepared::Write(q)
+                    let mut q = Query::<
+                        (
+                            Write<C0>,
+                            Read<C1>,
+                            Read<C2>,
+                            Read<C3>,
+                            Read<C4>,
+                            Read<C5>,
+                            Read<C6>,
+                            Read<C7>,
+                        ),
+                        (),
+                    >::new();
+                    let _ = q.iter_mut(world).next();
+                    Prepared::Write8(q)
                 }
                 _ => Prepared::None,
             },
             K::WriteComponentsBlock | K::ParWriteComponents | K::ParWriteHeavy | K::ParWriteHeavyBlock => {
-                let _ = q.iter_mut::<(&mut C0, &C1)>(world).next();
-                Prepared::Write(q)
+                let mut q = Query::<(Write<C0>, Read<C1>), ()>::new();
+                let _ = q.iter_mut(world).next();
+                Prepared::Write2(q)
             }
             K::UnusedQuery => {
-                let _ = q.iter::<(&C0, &C7)>(world).next();
+                let mut q = Query::<(Read<C0>, Read<C7>), ()>::new();
+                let _ = q.iter(world).next();
                 Prepared::Unused(q)
             }
             K::MultiQuery => {
-                let mut c0 = query::<()>();
-                let mut c1 = query::<()>();
-                let mut both = query::<()>();
-                let _ = c0.iter::<&C0>(world).next();
-                let _ = c1.iter::<&C1>(world).next();
-                let _ = both.iter::<(&C0, &C1)>(world).next();
+                let mut c0 = Query::<Read<C0>, ()>::new();
+                let mut c1 = Query::<Read<C1>, ()>::new();
+                let mut both = Query::<(Read<C0>, Read<C1>), ()>::new();
+                let _ = c0.iter(world).next();
+                let _ = c1.iter(world).next();
+                let _ = both.iter(world).next();
                 Prepared::Multi(Box::new(MultiPrepared { c0, c1, both }))
             }
             _ => Prepared::None,
@@ -377,14 +443,14 @@ pub(super) mod nagara_arm {
                     let mut count = 0u64;
                     let world = &fx.world;
                     match (&mut fx.prepared, components) {
-                        (Prepared::Read(state), 1) => {
-                            for a in state.iter::<&C0>(world) {
+                        (Prepared::Read1(state), 1) => {
+                            for a in state.iter(world) {
                                 sum += a.0[0] as f64;
                                 count += 1;
                             }
                         }
-                        (Prepared::Read(state), 2) => {
-                            for (a, b) in state.iter::<(&C0, &C1)>(world) {
+                        (Prepared::Read2(state), 2) => {
+                            for (a, b) in state.iter(world) {
                                 sum += (a.0[0] + b.0[0]) as f64;
                                 count += 1;
                             }
@@ -392,16 +458,14 @@ pub(super) mod nagara_arm {
                                 fx.read_sum = Some(sum);
                             }
                         }
-                        (Prepared::Read(state), 4) => {
-                            for (a, b, c, d) in state.iter::<(&C0, &C1, &C2, &C3)>(world) {
+                        (Prepared::Read4(state), 4) => {
+                            for (a, b, c, d) in state.iter(world) {
                                 sum += (a.0[0] + b.0[0] + c.0[0] + d.0[0]) as f64;
                                 count += 1;
                             }
                         }
-                        (Prepared::Read(state), 8) => {
-                            for (a, b, c, d, e, f, g, h) in
-                                state.iter::<(&C0, &C1, &C2, &C3, &C4, &C5, &C6, &C7)>(world)
-                            {
+                        (Prepared::Read8(state), 8) => {
+                            for (a, b, c, d, e, f, g, h) in state.iter(world) {
                                 sum += (a.0[0]
                                     + b.0[0]
                                     + c.0[0]
@@ -423,16 +487,16 @@ pub(super) mod nagara_arm {
                     let mut count = 0u64;
                     let world = &fx.world;
                     match (&mut fx.prepared, components) {
-                        (Prepared::Read(state), 1) => {
-                            for (meta, run) in state.dense::<&C0>(world) {
+                        (Prepared::Read1(state), 1) => {
+                            for (meta, run) in state.dense(world) {
                                 for a in run.iter() {
                                     sum += a.0[0] as f64;
                                 }
                                 count += meta.len() as u64;
                             }
                         }
-                        (Prepared::Read(state), 2) => {
-                            for (meta, (a, b)) in state.dense::<(&C0, &C1)>(world) {
+                        (Prepared::Read2(state), 2) => {
+                            for (meta, (a, b)) in state.dense(world) {
                                 for (x, y) in a.iter().zip(b.iter()) {
                                     sum += (x.0[0] + y.0[0]) as f64;
                                 }
@@ -448,16 +512,16 @@ pub(super) mod nagara_arm {
                     let mut sum = 0.0f64;
                     let mut count = 0u64;
                     let world = &fx.world;
-                    if let Prepared::Read(state) = &mut fx.prepared {
+                    if let Prepared::Read2(state) = &mut fx.prepared {
                         if spec.kind == K::ReadFragmentedBlock {
-                            for (meta, (a, b)) in state.dense::<(&C0, &C1)>(world) {
+                            for (meta, (a, b)) in state.dense(world) {
                                 for (x, y) in a.iter().zip(b.iter()) {
                                     sum += (x.0[0] + y.0[0]) as f64;
                                 }
                                 count += meta.len() as u64;
                             }
                         } else {
-                            for (a, b) in state.iter::<(&C0, &C1)>(world) {
+                            for (a, b) in state.iter(world) {
                                 sum += (a.0[0] + b.0[0]) as f64;
                                 count += 1;
                             }
@@ -471,7 +535,7 @@ pub(super) mod nagara_arm {
                     let mut count = 0u64;
                     let world = &fx.world;
                     if let Prepared::ReadFiltered(state) = &mut fx.prepared {
-                        for (a, b) in state.iter::<(&C0, &C1)>(world) {
+                        for (a, b) in state.iter(world) {
                             sum += (a.0[0] + b.0[0]) as f64;
                             count += 1;
                         }
@@ -484,7 +548,7 @@ pub(super) mod nagara_arm {
                     let mut count = 0u64;
                     let world = &fx.world;
                     if let Prepared::ReadChanged(state) = &mut fx.prepared {
-                        for (a, b) in state.iter::<(&C0, &C1)>(world) {
+                        for (a, b) in state.iter(world) {
                             sum += (a.0[0] + b.0[0]) as f64;
                             count += 1;
                         }
@@ -496,22 +560,20 @@ pub(super) mod nagara_arm {
                     let mut count = 0u64;
                     let world = &mut fx.world;
                     match (&mut fx.prepared, components) {
-                        (Prepared::Write(state), 2) => {
-                            for (a, b) in state.iter_mut::<(&mut C0, &C1)>(world) {
+                        (Prepared::Write2(state), 2) => {
+                            for (a, b) in state.iter_mut(world) {
                                 a.0[0] += b.0[0];
                                 count += 1;
                             }
                         }
-                        (Prepared::Write(state), 4) => {
-                            for (a, b, c, d) in state.iter_mut::<(&mut C0, &C1, &C2, &C3)>(world) {
+                        (Prepared::Write4(state), 4) => {
+                            for (a, b, c, d) in state.iter_mut(world) {
                                 a.0[0] += b.0[0] + c.0[0] + d.0[0];
                                 count += 1;
                             }
                         }
-                        (Prepared::Write(state), 8) => {
-                            for (a, b, c, d, e, f, g, h) in state
-                                .iter_mut::<(&mut C0, &C1, &C2, &C3, &C4, &C5, &C6, &C7)>(world)
-                            {
+                        (Prepared::Write8(state), 8) => {
+                            for (a, b, c, d, e, f, g, h) in state.iter_mut(world) {
                                 a.0[0] += b.0[0]
                                     + c.0[0]
                                     + d.0[0]
@@ -529,8 +591,8 @@ pub(super) mod nagara_arm {
                 K::WriteComponentsBlock => {
                     let mut count = 0u64;
                     let world = &mut fx.world;
-                    if let Prepared::Write(state) = &mut fx.prepared {
-                        for (meta, (a, b)) in state.dense_mut::<(&mut C0, &C1)>(world) {
+                    if let Prepared::Write2(state) = &mut fx.prepared {
+                        for (meta, (a, b)) in state.dense_mut(world) {
                             for (a, b) in a.iter_mut().zip(b.iter()) {
                                 a.0[0] += b.0[0];
                             }
@@ -541,9 +603,9 @@ pub(super) mod nagara_arm {
                 }
                 K::ParWriteComponents => {
                     let world = &mut fx.world;
-                    if let Prepared::Write(state) = &mut fx.prepared {
+                    if let Prepared::Write2(state) = &mut fx.prepared {
                         state
-                            .par_iter_mut::<(&mut C0, &C1)>(world)
+                            .par_iter_mut(world)
                             .threads(parallel_threads())
                             .for_each(|(a, b)| {
                                 a.0[0] += b.0[0];
@@ -553,9 +615,9 @@ pub(super) mod nagara_arm {
                 }
                 K::ParWriteHeavy => {
                     let world = &mut fx.world;
-                    if let Prepared::Write(state) = &mut fx.prepared {
+                    if let Prepared::Write2(state) = &mut fx.prepared {
                         state
-                            .par_iter_mut::<(&mut C0, &C1)>(world)
+                            .par_iter_mut(world)
                             .threads(parallel_threads())
                             .for_each(|(a, b)| {
                                 heavy_step(&mut a.0, b.0);
@@ -565,9 +627,9 @@ pub(super) mod nagara_arm {
                 }
                 K::ParWriteHeavyBlock => {
                     let world = &mut fx.world;
-                    if let Prepared::Write(state) = &mut fx.prepared {
+                    if let Prepared::Write2(state) = &mut fx.prepared {
                         state
-                            .par_dense_mut::<(&mut C0, &C1)>(world)
+                            .par_dense_mut(world)
                             .threads(parallel_threads())
                             .for_each(|_meta, (a, b)| {
                                 for (x, y) in a.iter_mut().zip(b.iter()) {
@@ -580,8 +642,8 @@ pub(super) mod nagara_arm {
                 K::ParReadHeavy => {
                     let world = &fx.world;
                     let (sum, count) = match &mut fx.prepared {
-                        Prepared::Read(state) => state
-                            .par_iter::<(&C0, &C1)>(world)
+                        Prepared::Read2(state) => state
+                            .par_iter(world)
                             .threads(parallel_threads())
                             .fold(
                                 || (0.0f64, 0u64),
@@ -598,7 +660,7 @@ pub(super) mod nagara_arm {
                 K::UnusedQuery => {
                     let world = &fx.world;
                     let count = match &mut fx.prepared {
-                        Prepared::Unused(state) => state.iter::<(&C0, &C7)>(world).count() as u64,
+                        Prepared::Unused(state) => state.iter(world).count() as u64,
                         _ => 0,
                     };
                     black_box(count);
@@ -609,15 +671,15 @@ pub(super) mod nagara_arm {
                     let mut count = 0u64;
                     let world = &fx.world;
                     if let Prepared::Multi(prepared) = &mut fx.prepared {
-                        for a in prepared.c0.iter::<&C0>(world) {
+                        for a in prepared.c0.iter(world) {
                             sum += a.0[0] as f64;
                             count += 1;
                         }
-                        for b in prepared.c1.iter::<&C1>(world) {
+                        for b in prepared.c1.iter(world) {
                             sum += b.0[0] as f64;
                             count += 1;
                         }
-                        for (a, b) in prepared.both.iter::<(&C0, &C1)>(world) {
+                        for (a, b) in prepared.both.iter(world) {
                             sum += (a.0[0] + b.0[0]) as f64;
                             count += 1;
                         }
@@ -664,8 +726,8 @@ pub(super) mod nagara_arm {
             let world = &fx.world;
             // Scoped fixtures keep ascending ids; merge once, including holes
             // and stale generations, without per-entity entry allocations.
-            let mut q = query::<()>();
-            let mut rows = q.iter::<(Entity, &C0, &C1)>(world).peekable();
+            let mut q = Query::<(Entity, &C0, &C1), ()>::new();
+            let mut rows = q.iter(world).peekable();
             observe_scope(
                 &fx.entities,
                 |e| {
@@ -905,9 +967,9 @@ pub(super) mod nagara_arm {
                 macro_rules! check {
                     ($index:literal, $component:ty) => {
                         if $index < components {
-                            let mut q = query::<()>();
+                            let mut q = Query::<(Entity, &$component), ()>::new();
                             let rows: Vec<_> = q
-                                .iter::<(Entity, &$component)>(&world)
+                                .iter(&world)
                                 .map(|(id, c)| (id, c.0))
                                 .collect();
                             assert_eq!(rows.len(), entities.len());
@@ -942,7 +1004,7 @@ pub(super) mod nagara_arm {
 
 pub(super) mod type_nagara {
     use super::*;
-    use nagara_ecs::{Query, World, WorldConfig, query};
+    use nagara_ecs::{Query, Read, World, WorldConfig, Write};
 
     /// Read the varying generated `TyK` payload for the first sample entities.
     ///
@@ -968,8 +1030,8 @@ pub(super) mod type_nagara {
         scratch: Vec<nagara_ecs::Entity>,
         entities: Vec<nagara_ecs::Entity>,
         types: usize,
-        read: Query<()>,
-        write: Query<()>,
+        read: Query<(Read<Ty0>, Read<Ty1>), ()>,
+        write: Query<(Write<Ty0>, Read<Ty1>), ()>,
     }
 
     pub struct B;
@@ -992,8 +1054,8 @@ pub(super) mod type_nagara {
                 scratch: Vec::new(),
                 entities: Vec::new(),
                 types,
-                read: query::<()>(),
-                write: query::<()>(),
+                read: Query::new(),
+                write: Query::new(),
             }
         }
 
@@ -1004,11 +1066,11 @@ pub(super) mod type_nagara {
             // rebuild.
             fx.read.update(&fx.world);
             {
-                let _ = fx.read.iter::<(&Ty0, &Ty1)>(&fx.world);
+                let _ = fx.read.iter(&fx.world);
             }
             fx.write.update(&fx.world);
             {
-                let _ = fx.write.iter_mut::<(&mut Ty0, &Ty1)>(&mut fx.world);
+                let _ = fx.write.iter_mut(&mut fx.world);
             }
         }
 
@@ -1052,7 +1114,7 @@ pub(super) mod type_nagara {
             let world = &fx.world;
             let mut sum = 0u64;
             let mut count = 0u64;
-            for (a, b) in fx.read.iter::<(&Ty0, &Ty1)>(world) {
+            for (a, b) in fx.read.iter(world) {
                 sum = sum.wrapping_add(a.0 ^ b.0);
                 count += 1;
             }
@@ -1064,7 +1126,7 @@ pub(super) mod type_nagara {
             let world = &fx.world;
             let mut sum = 0u64;
             let mut count = 0u64;
-            for (meta, (a, b)) in fx.read.dense::<(&Ty0, &Ty1)>(world) {
+            for (meta, (a, b)) in fx.read.dense(world) {
                 for (x, y) in a.iter().zip(b.iter()) {
                     sum = sum.wrapping_add(x.0 ^ y.0);
                 }
@@ -1078,7 +1140,7 @@ pub(super) mod type_nagara {
             let state = &mut fx.write;
             let world = &mut fx.world;
             let mut count = 0u64;
-            for (a, b) in state.iter_mut::<(&mut Ty0, &Ty1)>(world) {
+            for (a, b) in state.iter_mut(world) {
                 a.0 = a.0.wrapping_add(b.0);
                 count += 1;
             }
@@ -1089,7 +1151,7 @@ pub(super) mod type_nagara {
             let state = &mut fx.write;
             let world = &mut fx.world;
             let mut count = 0u64;
-            for (meta, (a, b)) in state.dense_mut::<(&mut Ty0, &Ty1)>(world) {
+            for (meta, (a, b)) in state.dense_mut(world) {
                 for (x, y) in a.iter_mut().zip(b.iter()) {
                     x.0 = x.0.wrapping_add(y.0);
                 }
@@ -1102,7 +1164,7 @@ pub(super) mod type_nagara {
             let state = &mut fx.write;
             let world = &mut fx.world;
             state
-                .par_iter_mut::<(&mut Ty0, &Ty1)>(world)
+                .par_iter_mut(world)
                 .threads(parallel_threads())
                 .for_each(|(a, b)| {
                     heavy_step_u64(&mut a.0, b.0);
@@ -1114,7 +1176,7 @@ pub(super) mod type_nagara {
             let world = &fx.world;
             let (sum, count) = fx
                 .read
-                .par_iter::<(&Ty0, &Ty1)>(world)
+                .par_iter(world)
                 .threads(parallel_threads())
                 .fold(
                     || (0.0f64, 0u64),

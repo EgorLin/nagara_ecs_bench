@@ -795,9 +795,9 @@ dependencies = [
 
 [[package]]
 name = "nagara_ecs"
-version = "0.1.0"
+version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "40e2c0eb95aa968ef43dd6c9c1fcae86a3307a4142488fb204caa1df73d77a28"
+checksum = "e4069129c08d4dd5b214469615e95087ac65da55df76e1a29a6ed2d3e82da7b3"
 
 [[package]]
 name = "nagara_ecs_bench"

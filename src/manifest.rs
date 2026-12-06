@@ -15,8 +15,11 @@ pub struct Manifest {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Protocol {
     pub samples: usize,
+    pub min_samples: Option<usize>,
     pub warmup: usize,
     pub rounds: usize,
+    pub max_round_ms: Option<u64>,
+    pub slow_warmup_ms: Option<u64>,
 }
 
 /// Build profile recorded with the run.
@@ -47,7 +50,7 @@ pub struct Arm {
     pub capabilities: Capabilities,
 }
 
-pub const FROZEN_REVISIONS: &[&str] = &["v1"];
+pub const FROZEN_REVISIONS: &[&str] = &["v1", "v2"];
 
 pub const ROLES: [&str; 3] = ["subject", "gate", "reference"];
 
@@ -144,11 +147,29 @@ impl Manifest {
                 .ok_or_else(|| "missing [protocol] section".to_string())?;
             let protocol = Protocol {
                 samples: usize_field(t, "samples")?,
+                min_samples: opt_usize_field(t, "min_samples")?,
                 warmup: usize_field(t, "warmup")?,
                 rounds: usize_field(t, "rounds")?,
+                max_round_ms: opt_u64_field(t, "max_round_ms")?,
+                slow_warmup_ms: opt_u64_field(t, "slow_warmup_ms")?,
             };
             if protocol.samples == 0 {
                 return Err("[protocol] samples must be >= 1".into());
+            }
+            if let Some(min_samples) = protocol.min_samples
+                && (min_samples == 0 || min_samples > protocol.samples)
+            {
+                return Err("[protocol] min_samples must be in 1..=samples".into());
+            }
+            if let Some(ms) = protocol.max_round_ms
+                && ms == 0
+            {
+                return Err("[protocol] max_round_ms must be >= 1".into());
+            }
+            if let Some(ms) = protocol.slow_warmup_ms
+                && ms == 0
+            {
+                return Err("[protocol] slow_warmup_ms must be >= 1".into());
             }
             if protocol.rounds < 2 {
                 return Err("[protocol] rounds must be >= 2 (one discarded warmup + measured)".into());
@@ -482,6 +503,24 @@ fn usize_field(table: &BTreeMap<String, Value>, key: &str) -> Result<usize, Stri
         .map_err(|_| format!("key `{key}` must be a non-negative integer"))
 }
 
+fn opt_usize_field(table: &BTreeMap<String, Value>, key: &str) -> Result<Option<usize>, String> {
+    let Some(value) = table.get(key) else {
+        return Ok(None);
+    };
+    usize::try_from(value.as_i64()?)
+        .map(Some)
+        .map_err(|_| format!("key `{key}` must be a non-negative integer"))
+}
+
+fn opt_u64_field(table: &BTreeMap<String, Value>, key: &str) -> Result<Option<u64>, String> {
+    let Some(value) = table.get(key) else {
+        return Ok(None);
+    };
+    u64::try_from(value.as_i64()?)
+        .map(Some)
+        .map_err(|_| format!("key `{key}` must be a non-negative integer"))
+}
+
 fn bool_field(table: &BTreeMap<String, Value>, key: &str) -> Result<bool, String> {
     field(table, key)?.as_bool()
 }
@@ -547,8 +586,11 @@ parallelism = "no"
             m.protocol,
             Protocol {
                 samples: 30,
+                min_samples: None,
                 warmup: 5,
-                rounds: 4
+                rounds: 4,
+                max_round_ms: None,
+                slow_warmup_ms: None,
             }
         );
         assert_eq!(m.profile.name, "release");
@@ -598,9 +640,13 @@ parallelism = "no"
             "matrix.toml checklist_revision {:?} is not a frozen revision",
             m.checklist_revision
         );
+        assert_eq!(m.checklist_revision, "v2");
         assert_eq!(m.protocol.samples, 30);
+        assert_eq!(m.protocol.min_samples, Some(5));
         assert_eq!(m.protocol.warmup, 5);
         assert_eq!(m.protocol.rounds, 4);
+        assert_eq!(m.protocol.max_round_ms, Some(1500));
+        assert_eq!(m.protocol.slow_warmup_ms, Some(100));
         assert_eq!(
             m.arms.iter().map(|arm| arm.name.as_str()).collect::<Vec<_>>(),
             vec!["nagara_ecs", "hecs", "bevy_ecs", "shipyard", "flecs"]
@@ -687,5 +733,16 @@ checklist_revision = "b"
 "#;
         let err = Manifest::parse(text).unwrap_err();
         assert!(err.contains("duplicate"), "{err}");
+    }
+
+    #[test]
+    fn rejects_invalid_min_samples() {
+        let zero = SAMPLE.replace("samples = 30", "samples = 30\nmin_samples = 0");
+        let err = Manifest::parse(&zero).unwrap_err();
+        assert!(err.contains("min_samples"), "{err}");
+
+        let too_high = SAMPLE.replace("samples = 30", "samples = 30\nmin_samples = 31");
+        let err = Manifest::parse(&too_high).unwrap_err();
+        assert!(err.contains("min_samples"), "{err}");
     }
 }

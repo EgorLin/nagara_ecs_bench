@@ -35,9 +35,15 @@ pub fn run(
 ) -> Result<Output, String> {
     if protocol.kind == ProtocolKind::Gate {
         protocol.samples = manifest.protocol.samples;
+        protocol.min_samples = manifest
+            .protocol
+            .min_samples
+            .unwrap_or(manifest.protocol.samples);
         protocol.warmup = manifest.protocol.warmup;
         protocol.discard_rounds = 1;
         protocol.measured_rounds = manifest.protocol.rounds.saturating_sub(1).max(1);
+        protocol.max_round_ms = manifest.protocol.max_round_ms;
+        protocol.slow_warmup_ms = manifest.protocol.slow_warmup_ms;
     }
 
     let defs = super::workloads::select(
@@ -389,6 +395,8 @@ fn measure_cell(
             row.allocs_observable = observable;
             row.ratio = measured.ratio;
             if let Some(report) = &measured.report {
+                row.samples = report.ns_per_op.count;
+                row.warmup = report.warmup_samples;
                 row.ns_op = Some(report.ns_per_op.median);
                 row.ns_entity = Some(report.ns_per_op.median / cell.spec.entities as f64);
                 row.cv = Some(report.cv() * 100.0);
@@ -508,6 +516,12 @@ fn derived_rows(raw: &[Row]) -> Vec<Row> {
         let Some(first) = group.first() else { continue };
         let mut summary = (*first).clone();
         summary.round = None;
+        summary.samples = median_option(group.iter().map(|row| row.samples as f64))
+            .map(|v| v.round() as usize)
+            .unwrap_or(first.samples);
+        summary.warmup = median_option(group.iter().map(|row| row.warmup as f64))
+            .map(|v| v.round() as usize)
+            .unwrap_or(first.warmup);
         summary.ns_op = median_option(group.iter().filter_map(|row| row.ns_op));
         summary.ns_entity = median_option(group.iter().filter_map(|row| row.ns_entity));
         summary.ratio = median_option(group.iter().filter_map(|row| row.ratio));
@@ -582,6 +596,7 @@ mod tests {
                 stddev: 0.0,
             },
             samples_ns_per_op: vec![median],
+            warmup_samples: 0,
             allocs_per_op: 0.0,
             bytes_per_op: 0.0,
             setup_allocs: 0.0,

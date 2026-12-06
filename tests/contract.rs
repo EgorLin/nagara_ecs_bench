@@ -21,6 +21,7 @@ fn params(args: &[&str]) -> Params {
 fn gate_round_zero_is_not_emitted_and_three_rounds_are_measured() {
     let mut manifest = Manifest::load("matrix.toml").expect("manifest");
     manifest.protocol.samples = 1;
+    manifest.protocol.min_samples = Some(1);
     manifest.protocol.warmup = 0;
     assert_eq!(manifest.protocol.rounds, 4);
 
@@ -362,6 +363,6 @@ fn csv_output_matches_33_column_header() {
     )
     .expect("probe run");
     assert_eq!(CSV_HEADER.split(',').count(), 33);
-    assert_eq!(output.raw[0].checklist_revision, "v1");
+    assert_eq!(output.raw[0].checklist_revision, "v2");
     assert_eq!(output.raw[0].csv_line().split(',').count(), 33);
 }

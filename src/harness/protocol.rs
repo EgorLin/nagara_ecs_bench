@@ -31,12 +31,18 @@ pub struct Protocol {
     pub kind: ProtocolKind,
     /// Timed samples per round.
     pub samples: usize,
+    /// Minimum timed samples per round before a round time cap may stop early.
+    pub min_samples: usize,
     /// Discarded warmup samples inside each round.
     pub warmup: usize,
     /// Leading rounds run as warmup and omitted from output.
     pub discard_rounds: usize,
     /// Rounds included in CSV output and summaries.
     pub measured_rounds: usize,
+    /// Optional per-round wall-clock budget (ms) once `min_samples` are collected.
+    pub max_round_ms: Option<u64>,
+    /// Optional single-warmup threshold (ms) above which warmup stops after 1 pass.
+    pub slow_warmup_ms: Option<u64>,
 }
 
 impl Protocol {
@@ -44,9 +50,12 @@ impl Protocol {
         Self {
             kind: ProtocolKind::Gate,
             samples: 30,
+            min_samples: 5,
             warmup: 5,
             discard_rounds: 1,
             measured_rounds: 3,
+            max_round_ms: Some(1500),
+            slow_warmup_ms: Some(100),
         }
     }
 
@@ -54,9 +63,12 @@ impl Protocol {
         Self {
             kind: ProtocolKind::Probe,
             samples: 3,
+            min_samples: 3,
             warmup: 1,
             discard_rounds: 0,
             measured_rounds: 1,
+            max_round_ms: None,
+            slow_warmup_ms: None,
         }
     }
 
@@ -79,8 +91,11 @@ impl Protocol {
     pub fn config(self) -> Config {
         Config {
             samples: self.samples,
+            min_samples: self.min_samples,
             warmup_samples: self.warmup,
             iterations_per_sample: 1,
+            max_round_ms: self.max_round_ms,
+            slow_warmup_ms: self.slow_warmup_ms,
         }
     }
 }
@@ -89,16 +104,22 @@ impl Protocol {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Config {
     pub samples: usize,
+    pub min_samples: usize,
     pub warmup_samples: usize,
     pub iterations_per_sample: u64,
+    pub max_round_ms: Option<u64>,
+    pub slow_warmup_ms: Option<u64>,
 }
 
 impl Default for Config {
     fn default() -> Self {
         Self {
             samples: 30,
+            min_samples: 30,
             warmup_samples: 5,
             iterations_per_sample: 1,
+            max_round_ms: None,
+            slow_warmup_ms: None,
         }
     }
 }

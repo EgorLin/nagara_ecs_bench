@@ -1,11 +1,14 @@
 # matrix.toml — benchmark protocol, environment, and comparator manifest.
 
-checklist_revision = "v1"
+checklist_revision = "v2"
 
 [protocol]
 samples = 30
+min_samples = 5
 warmup = 5
 rounds = 4
+max_round_ms = 1500
+slow_warmup_ms = 100
 
 [profile]
 name = "release"
@@ -20,12 +23,12 @@ pinned_core = 2
 
 [[arms]]
 name = "nagara_ecs"
-version = "0.1.0"
+version = "0.2.0"
 role = "subject"
 storage_model = "IBH columns (inverted hierarchical bitmap, 256-slot pages)"
 per_entity_add_remove = "yes (EntityMut::set/delete)"
 batch_operations = "yes (spawn_batch returning Vec<Entity>, set_batch, delete_batch, despawn_batch)"
-prepared_queries = "yes (Query<F>)"
+prepared_queries = "yes (Query<Q, F>)"
 filters = "yes (With/Without/Any/And/Or)"
 change_detection = "yes (TrackMask/Added/Changed/Deleted)"
 sparse_support = "yes (presence bitmaps, sparse slot allocation)"

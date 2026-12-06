@@ -1,4 +1,4 @@
-//! Gate 0 micro-benchmark harness for `nagara_ecs` (crates.io 0.1.0).
+//! Gate 0 micro-benchmark harness for `nagara_ecs` (crates.io 0.2.0).
 //!
 //! Lightweight standalone crate: the only dependency is `nagara_ecs`, so a
 //! release build takes seconds instead of the full cross-framework tree.
@@ -17,7 +17,9 @@ use std::hint::black_box;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
 
-use nagara_ecs::{Changed, Entity, Query, TrackMask, With, World, WorldBuilder, WorldConfig, query};
+use nagara_ecs::{
+    Changed, Entity, Query, Read, TrackMask, With, World, WorldBuilder, WorldConfig, Write,
+};
 
 mod alloc;
 
@@ -246,22 +248,22 @@ fn cell_docs_pattern(rows: &mut Vec<Row>, n: usize, rounds: usize) {
 
     // Fresh read: construct the query inside every pass.
     let stats = measure(rounds, &mut || {
-        let mut q = query::<()>();
-        q.iter::<(&C0, &C1)>(&world).count() as u64
+        let mut q = Query::<(&C0, &C1), ()>::new();
+        q.iter(&world).count() as u64
     });
     push_pass_stats(rows, "docs_pattern", "read_fresh", n, &stats, rounds);
 
     // Stored read: one query, `update` once after spawn, reused each pass.
-    let mut q = query::<()>();
+    let mut q = Query::<(Read<C0>, Read<C1>), ()>::new();
     q.update(&world);
-    let stats = measure(rounds, &mut || q.iter::<(&C0, &C1)>(&world).count() as u64);
+    let stats = measure(rounds, &mut || q.iter(&world).count() as u64);
     push_pass_stats(rows, "docs_pattern", "read_stored", n, &stats, rounds);
 
     // Fresh write: fresh query plus an `iter_mut` write loop per pass.
     let stats = measure(rounds, &mut || {
-        let mut q = query::<()>();
+        let mut q = Query::<(&mut C0, &C1), ()>::new();
         let mut c = 0u64;
-        for (a, b) in q.iter_mut::<(&mut C0, &C1)>(&mut world) {
+        for (a, b) in q.iter_mut(&mut world) {
             a.0[0] += b.0[0];
             c += 1;
         }
@@ -270,11 +272,11 @@ fn cell_docs_pattern(rows: &mut Vec<Row>, n: usize, rounds: usize) {
     push_pass_stats(rows, "docs_pattern", "write_fresh", n, &stats, rounds);
 
     // Stored write: stored query, `iter_mut` write loop each pass.
-    let mut qw = query::<()>();
+    let mut qw = Query::<(Write<C0>, Read<C1>), ()>::new();
     qw.update(&world);
     let stats = measure(rounds, &mut || {
         let mut c = 0u64;
-        for (a, b) in qw.iter_mut::<(&mut C0, &C1)>(&mut world) {
+        for (a, b) in qw.iter_mut(&mut world) {
             a.0[0] += b.0[0];
             c += 1;
         }
@@ -291,15 +293,15 @@ fn cell_fold(rows: &mut Vec<Row>, n: usize, rounds: usize) {
         return;
     }
     let (mut world, _ids) = dense2(n);
-    let mut qr = query::<()>();
+    let mut qr = Query::<(Read<C0>, Read<C1>), ()>::new();
     qr.update(&world);
-    let mut qw = query::<()>();
+    let mut qw = Query::<(Write<C0>, Read<C1>), ()>::new();
     qw.update(&world);
 
     let stats = measure(rounds, &mut || {
         let mut sum = 0.0f64;
         let mut c = 0u64;
-        for (a, b) in qr.iter::<(&C0, &C1)>(&world) {
+        for (a, b) in qr.iter(&world) {
             sum += a.0[0] as f64 + b.0[0] as f64;
             c += 1;
         }
@@ -323,7 +325,7 @@ fn cell_fold(rows: &mut Vec<Row>, n: usize, rounds: usize) {
     let stats = measure(rounds, &mut || {
         let mut sum = 0.0f64;
         let mut c = 0u64;
-        qr.iter::<(&C0, &C1)>(&world).for_each(|(a, b)| {
+        qr.iter(&world).for_each(|(a, b)| {
             sum += a.0[0] as f64 + b.0[0] as f64;
             c += 1;
         });
@@ -345,7 +347,7 @@ fn cell_fold(rows: &mut Vec<Row>, n: usize, rounds: usize) {
     );
 
     let stats = measure(rounds, &mut || {
-        let (sum, c) = qr.iter::<(&C0, &C1)>(&world).fold(
+        let (sum, c) = qr.iter(&world).fold(
             (0.0f64, 0u64),
             |(s, c), (a, b)| (s + a.0[0] as f64 + b.0[0] as f64, c + 1),
         );
@@ -368,7 +370,7 @@ fn cell_fold(rows: &mut Vec<Row>, n: usize, rounds: usize) {
 
     let stats = measure(rounds, &mut || {
         let mut c = 0u64;
-        for (a, b) in qw.iter_mut::<(&mut C0, &C1)>(&mut world) {
+        for (a, b) in qw.iter_mut(&mut world) {
             a.0[0] += b.0[0];
             c += 1;
         }
@@ -390,7 +392,7 @@ fn cell_fold(rows: &mut Vec<Row>, n: usize, rounds: usize) {
 
     let stats = measure(rounds, &mut || {
         let mut c = 0u64;
-        qw.iter_mut::<(&mut C0, &C1)>(&mut world).for_each(|(a, b)| {
+        qw.iter_mut(&mut world).for_each(|(a, b)| {
             a.0[0] += b.0[0];
             c += 1;
         });
@@ -411,7 +413,7 @@ fn cell_fold(rows: &mut Vec<Row>, n: usize, rounds: usize) {
     );
 
     let stats = measure(rounds, &mut || {
-        let (sum, c) = qw.iter_mut::<(&mut C0, &C1)>(&mut world).fold(
+        let (sum, c) = qw.iter_mut(&mut world).fold(
             (0.0f64, 0u64),
             |(s, c), (a, b)| {
                 a.0[0] += b.0[0];
@@ -444,18 +446,18 @@ enum ReadMode {
     Blocks,
 }
 
-fn read_mode(q: &mut Query<()>, world: &World, mode: ReadMode) -> u64 {
+fn read_mode(q: &mut Query<(Read<C0>, Read<C1>), ()>, world: &World, mode: ReadMode) -> u64 {
     let mut sum = 0.0f64;
     let mut count = 0u64;
     match mode {
         ReadMode::Iter => {
-            for (a, b) in q.iter::<(&C0, &C1)>(world) {
+            for (a, b) in q.iter(world) {
                 sum += a.0[0] as f64 + b.0[0] as f64;
                 count += 1;
             }
         }
         ReadMode::Dense => {
-            for (meta, (a, b)) in q.dense::<(&C0, &C1)>(world) {
+            for (meta, (a, b)) in q.dense(world) {
                 for i in 0..meta.len() {
                     sum += a[i].0[0] as f64 + b[i].0[0] as f64;
                 }
@@ -463,7 +465,7 @@ fn read_mode(q: &mut Query<()>, world: &World, mode: ReadMode) -> u64 {
             }
         }
         ReadMode::Blocks => {
-            for view in q.blocks::<(&C0, &C1)>(world) {
+            for view in q.blocks(world) {
                 let len = view.len() as u64;
                 for (a, b) in view {
                     sum += a.0[0] as f64 + b.0[0] as f64;
@@ -493,7 +495,7 @@ fn cell_blocks(rows: &mut Vec<Row>, n: usize, rounds: usize) {
             ("blocks", ReadMode::Blocks),
         ] {
             let variant = format!("{world_name}_{mode_name}");
-            let mut q = query::<()>();
+            let mut q = Query::<(Read<C0>, Read<C1>), ()>::new();
             let stats = measure(rounds, &mut || read_mode(&mut q, world, mode));
             push_pass_stats(rows, "blocks", &variant, n, &stats, rounds);
             push_row(
@@ -529,7 +531,7 @@ fn despawn_mode(world: &mut World, ids: &[Entity], mode: DespawnMode) -> u64 {
         }
         DespawnMode::WorldBatch => world.despawn_batch(ids.iter().copied()) as u64,
         DespawnMode::QueryBatch => {
-            let mut q = query::<()>();
+            let mut q = Query::<(), ()>::new();
             q.despawn_batch(world) as u64
         }
     }
@@ -648,8 +650,8 @@ fn cell_sparse_changed(rows: &mut Vec<Row>, n: usize, rounds: usize) {
             }
             world.end_step();
             let t0 = Instant::now();
-            let mut q = query::<Changed<C0>>();
-            matched = q.iter::<Entity>(&world).count() as u64;
+            let mut q = Query::<Entity, Changed<C0>>::new();
+            matched = q.iter(&world).count() as u64;
             ns.push(t0.elapsed().as_secs_f64() * 1e9);
         }
         let stats = pass_stats(&mut ns, &mut [0.0; 0].to_vec(), matched);
@@ -666,7 +668,7 @@ fn cell_sparse_changed(rows: &mut Vec<Row>, n: usize, rounds: usize) {
             "matched",
             matched as f64,
             "count",
-            "entities matched by query::<Changed<C0>>() after the step",
+            "entities matched by Query::<Entity, Changed<C0>>::new() after the step",
         );
         push_row(
             rows,
@@ -757,11 +759,11 @@ fn cell_clustered_types(rows: &mut Vec<Row>, n: usize, rounds: usize) {
                 "world.stats().allocated_pages (256-slot pages)",
             );
 
-            let mut q = query::<()>();
+            let mut q = Query::<(Read<Ty0>, Read<Ty1>), ()>::new();
             let stats = measure(rounds, &mut || {
                 let mut sum = 0u64;
                 let mut c = 0u64;
-                for (a, b) in q.iter::<(&Ty0, &Ty1)>(&world) {
+                for (a, b) in q.iter(&world) {
                     sum = sum.wrapping_add(a.0 ^ b.0);
                     c += 1;
                 }
@@ -911,11 +913,11 @@ fn cell_par_dispatch(rows: &mut Vec<Row>, n: usize, rounds: usize) {
     let notes = format!("markers={markers}; chunks={chunks}; block-marker query");
 
     for (variant, threads) in [("serial", 1usize), ("thr2", 2), ("thr4", 4), ("thr8", 8)] {
-        let mut q = query::<With<C2>>();
+        let mut q = Query::<(), With<C2>>::new();
         let hits = AtomicU64::new(0);
         let stats = measure(rounds, &mut || {
             hits.store(0, Ordering::Relaxed);
-            q.par_iter::<()>(&world)
+            q.par_iter(&world)
                 .threads(threads)
                 .for_each(|()| {
                     hits.fetch_add(1, Ordering::Relaxed);
@@ -936,11 +938,11 @@ fn cell_par_dispatch(rows: &mut Vec<Row>, n: usize, rounds: usize) {
     }
 
     // Real per-entity work, used to locate the serial/parallel crossover.
-    let mut q = query::<()>();
+    let mut q = Query::<(Read<C0>, Read<C1>), ()>::new();
     let stats = measure(rounds, &mut || {
         let mut sum = 0u64;
         let mut count = 0u64;
-        for (a, b) in q.iter::<(&C0, &C1)>(&world) {
+        for (a, b) in q.iter(&world) {
             sum = sum.wrapping_add(a.0[0] as u64).wrapping_add(b.0[0] as u64);
             count += 1;
         }
@@ -952,7 +954,7 @@ fn cell_par_dispatch(rows: &mut Vec<Row>, n: usize, rounds: usize) {
     for (variant, threads) in [("light_thr4", 4usize), ("light_thr8", 8)] {
         let stats = measure(rounds, &mut || {
             let (sum, count) = q
-                .par_iter::<(&C0, &C1)>(&world)
+                .par_iter(&world)
                 .threads(threads)
                 .fold(
                     || (0u64, 0u64),

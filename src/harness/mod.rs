@@ -167,8 +167,8 @@ mod tests {
         let entity = spawn_bundle(&mut world, (Position(1.0), Velocity(2.0)));
         assert!(bundle_spawn_count() > before);
         assert!(world.is_alive(entity));
-        let (id, position, velocity) = nagara_ecs::query::<()>()
-            .iter::<(nagara_ecs::Entity, &Position, &Velocity)>(&world)
+        let (id, position, velocity) = nagara_ecs::Query::<(nagara_ecs::Entity, &Position, &Velocity), ()>::new()
+            .iter(&world)
             .next()
             .unwrap();
         assert_eq!(id, entity);

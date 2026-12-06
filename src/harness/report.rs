@@ -57,6 +57,7 @@ pub struct Report {
     pub name: String,
     pub ns_per_op: Stats,
     pub samples_ns_per_op: Vec<f64>,
+    pub warmup_samples: usize,
     pub allocs_per_op: f64,
     pub bytes_per_op: f64,
     pub setup_allocs: f64,
@@ -130,6 +131,7 @@ pub fn combine_reports(reports: Vec<Report>) -> Report {
             name: String::new(),
             ns_per_op: Stats::default(),
             samples_ns_per_op: Vec::new(),
+            warmup_samples: 0,
             allocs_per_op: 0.0,
             bytes_per_op: 0.0,
             setup_allocs: 0.0,
@@ -146,6 +148,8 @@ pub fn combine_reports(reports: Vec<Report>) -> Report {
         name,
         ns_per_op: summarize(&ns),
         samples_ns_per_op: ns,
+        warmup_samples: median(reports.iter().map(|r| r.warmup_samples as f64).collect()).round()
+            as usize,
         allocs_per_op: median(reports.iter().map(|r| r.allocs_per_op).collect()),
         bytes_per_op: median(reports.iter().map(|r| r.bytes_per_op).collect()),
         setup_allocs: median(reports.iter().map(|r| r.setup_allocs).collect()),
@@ -169,14 +173,24 @@ pub fn run<F, R>(name: &str, config: &Config, mut work: F) -> Report
 where
     F: FnMut(u64) -> R,
 {
+    let mut warmup_used = 0usize;
     for _ in 0..config.warmup_samples {
+        let iter_start = Instant::now();
         std::hint::black_box(work(config.iterations_per_sample));
+        warmup_used += 1;
+        if let Some(slow_ms) = config.slow_warmup_ms
+            && iter_start.elapsed().as_millis() >= u128::from(slow_ms)
+        {
+            break;
+        }
     }
 
     let mut samples = Vec::with_capacity(config.samples);
     let mut allocs = Vec::with_capacity(config.samples);
     let mut bytes = Vec::with_capacity(config.samples);
     let mut peaks = Vec::with_capacity(config.samples);
+    let round_start = Instant::now();
+    let min_samples = config.min_samples.min(config.samples).max(1);
     for _ in 0..config.samples {
         let before = alloc_snapshot();
         reset_peak();
@@ -189,12 +203,19 @@ where
         allocs.push(delta_u64(after.allocs, before.allocs));
         bytes.push(delta_u64(after.bytes, before.bytes));
         peaks.push(delta_u64(after.peak, before.live));
+        if let Some(max_ms) = config.max_round_ms
+            && samples.len() >= min_samples
+            && round_start.elapsed().as_millis() >= u128::from(max_ms)
+        {
+            break;
+        }
     }
 
     Report {
         name: name.to_string(),
         ns_per_op: summarize(&samples),
         samples_ns_per_op: samples,
+        warmup_samples: warmup_used,
         allocs_per_op: summarize(&allocs).median,
         bytes_per_op: summarize(&bytes).median,
         setup_allocs: 0.0,
@@ -263,10 +284,19 @@ where
     W: FnMut(&mut S) -> R,
     O: SampleObserver<S>,
 {
+    let mut warmup_used = 0usize;
     for _ in 0..config.warmup_samples {
+        let iter_start = Instant::now();
         let mut state = setup();
         std::hint::black_box(work(&mut state));
         observe.observe(&mut state);
+        drop(state);
+        warmup_used += 1;
+        if let Some(slow_ms) = config.slow_warmup_ms
+            && iter_start.elapsed().as_millis() >= u128::from(slow_ms)
+        {
+            break;
+        }
     }
 
     let mut samples = Vec::with_capacity(config.samples);
@@ -278,6 +308,8 @@ where
     let mut peaks = Vec::with_capacity(config.samples);
     let mut after_drop = Vec::with_capacity(config.samples);
 
+    let round_start = Instant::now();
+    let min_samples = config.min_samples.min(config.samples).max(1);
     for _ in 0..config.samples {
         let base = alloc_snapshot();
         reset_peak();
@@ -300,12 +332,20 @@ where
         live.push(delta_u64(after_work.live, base.live));
         peaks.push(delta_u64(after_work.peak, base.live));
         after_drop.push(delta_i128(after_drop_snapshot.live, base.live));
+
+        if let Some(max_ms) = config.max_round_ms
+            && samples.len() >= min_samples
+            && round_start.elapsed().as_millis() >= u128::from(max_ms)
+        {
+            break;
+        }
     }
 
     Report {
         name: name.to_string(),
         ns_per_op: summarize(&samples),
         samples_ns_per_op: samples,
+        warmup_samples: warmup_used,
         allocs_per_op: summarize(&allocs).median,
         bytes_per_op: summarize(&bytes).median,
         setup_allocs: summarize(&setup_allocs).median,
@@ -513,6 +553,7 @@ mod tests {
             name: "x".into(),
             ns_per_op: summarize(&[2.0, 2.0, 2.0]),
             samples_ns_per_op: vec![2.0, 2.0, 2.0],
+            warmup_samples: 0,
             allocs_per_op: 0.0,
             bytes_per_op: 0.0,
             setup_allocs: 0.0,
@@ -594,6 +635,7 @@ mod tests {
             name: "x".into(),
             ns_per_op: summarize(&[ns]),
             samples_ns_per_op: vec![ns],
+            warmup_samples: 0,
             allocs_per_op: ns,
             bytes_per_op: ns,
             setup_allocs: 0.0,
@@ -621,8 +663,11 @@ mod tests {
         }
         let cfg = Config {
             samples: 1,
+            min_samples: 1,
             warmup_samples: 1,
             iterations_per_sample: 1,
+            max_round_ms: None,
+            slow_warmup_ms: None,
         };
         run_batched_observed(
             "observed",
@@ -641,5 +686,41 @@ mod tests {
             *log.borrow(),
             vec!["setup", "work", "observe", "drop", "setup", "work", "observe", "drop"]
         );
+    }
+
+    #[test]
+    fn adaptive_budget_caps_slow_samples_and_warmup() {
+        let cfg = Config {
+            samples: 30,
+            min_samples: 5,
+            warmup_samples: 5,
+            iterations_per_sample: 1,
+            max_round_ms: Some(120),
+            slow_warmup_ms: Some(10),
+        };
+        let report = run("slow", &cfg, |_| {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        });
+        assert_eq!(report.warmup_samples, 1);
+        assert!(
+            (5..30).contains(&report.ns_per_op.count),
+            "expected 5..30 samples, got {}",
+            report.ns_per_op.count
+        );
+    }
+
+    #[test]
+    fn adaptive_budget_keeps_full_samples_for_fast_work() {
+        let cfg = Config {
+            samples: 10,
+            min_samples: 5,
+            warmup_samples: 3,
+            iterations_per_sample: 1,
+            max_round_ms: Some(2000),
+            slow_warmup_ms: Some(100),
+        };
+        let report = run("fast", &cfg, |iters| iters);
+        assert_eq!(report.warmup_samples, 3);
+        assert_eq!(report.ns_per_op.count, 10);
     }
 }
