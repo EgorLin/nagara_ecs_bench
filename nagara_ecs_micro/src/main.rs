@@ -41,6 +41,7 @@ const CELLS: &[&str] = &[
     "sparse_changed",
     "clustered_types",
     "mixed_bundle",
+    "bulk_spawn",
     "par_dispatch",
 ];
 
@@ -970,6 +971,130 @@ fn cell_par_dispatch(rows: &mut Vec<Row>, n: usize, rounds: usize) {
     }
 }
 
+
+/// `bulk_spawn`: per-entity `spawn_id` vs `spawn_batch` for identical bundles.
+/// `spawn_batch` reuses one run allocation (batched alive words, one birth per
+/// run), so the delta isolates that path from bundle writing.
+fn cell_bulk_spawn(rows: &mut Vec<Row>, n: usize, rounds: usize) {
+    if n == 0 {
+        skip_row(rows, "bulk_spawn");
+        return;
+    }
+    let rounds = rounds.max(1);
+    let mut world = builder_for(n).types::<(C0, C1)>().build();
+    let mut ids: Vec<Entity> = Vec::with_capacity(n);
+    let me = C0([1.0, 0.0]);
+    let you = C1([2.0, 0.0]);
+    let c1_bundles = vec![(me,); n];
+    let c2_bundles = vec![(me, you); n];
+
+    for (variant, batch, two) in [
+        ("single_c1", false, false),
+        ("batch_c1", true, false),
+        ("single_c2", false, true),
+        ("batch_c2", true, true),
+    ] {
+        let mut ns: Vec<f64> = Vec::with_capacity(rounds);
+        let mut allocs: Vec<f64> = Vec::with_capacity(rounds);
+        for _ in 0..WARMUP_PASSES {
+            bulk_spawn_pass(
+                &mut world,
+                &mut ids,
+                &c1_bundles,
+                &c2_bundles,
+                batch,
+                two,
+                n,
+                me,
+                you,
+            );
+            world.despawn_batch(ids.iter().copied());
+        }
+        for _ in 0..rounds {
+            let before = alloc_snapshot().allocs;
+            let t0 = Instant::now();
+            bulk_spawn_pass(
+                &mut world,
+                &mut ids,
+                &c1_bundles,
+                &c2_bundles,
+                batch,
+                two,
+                n,
+                me,
+                you,
+            );
+            ns.push(t0.elapsed().as_secs_f64() * 1e9);
+            allocs.push(alloc_snapshot().allocs.saturating_sub(before) as f64);
+            world.despawn_batch(ids.iter().copied());
+        }
+        let stats = pass_stats(&mut ns, &mut allocs, n as u64);
+        push_row(
+            rows,
+            "bulk_spawn",
+            variant,
+            n,
+            "ns_pass",
+            stats.median_ns,
+            "ns/pass",
+            format!(
+                "spawn n entities; median of {rounds}; min {:.0}; max {:.0}",
+                stats.min_ns, stats.max_ns
+            ),
+        );
+        push_row(
+            rows,
+            "bulk_spawn",
+            variant,
+            n,
+            "ns_per_entity",
+            stats.median_ns / n as f64,
+            "ns/entity",
+            "ns_pass divided by n",
+        );
+        push_row(
+            rows,
+            "bulk_spawn",
+            variant,
+            n,
+            "allocs_pass",
+            stats.median_allocs,
+            "allocs/pass",
+            "median allocations during the timed spawn",
+        );
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn bulk_spawn_pass(
+    world: &mut World,
+    ids: &mut Vec<Entity>,
+    c1_bundles: &[(C0,)],
+    c2_bundles: &[(C0, C1)],
+    batch: bool,
+    two: bool,
+    n: usize,
+    me: C0,
+    you: C1,
+) {
+    if batch {
+        *ids = if two {
+            world.spawn_batch(c2_bundles.iter().copied())
+        } else {
+            world.spawn_batch(c1_bundles.iter().copied())
+        };
+    } else {
+        ids.clear();
+        for _ in 0..n {
+            ids.push(if two {
+                world.spawn_id((me, you))
+            } else {
+                world.spawn_id((me,))
+            });
+        }
+    }
+}
+
 fn fmt_num(v: f64) -> String {
     if !v.is_finite() {
         return "nan".into();
@@ -1039,7 +1164,8 @@ fn print_usage() {
     println!("FLAGS:");
     println!("  --cell <name>    one of:");
     println!("                   all (default) | docs_pattern | fold | blocks | bulk_despawn |");
-    println!("                   sparse_changed | clustered_types | mixed_bundle");
+    println!("                   sparse_changed | clustered_types | mixed_bundle | bulk_spawn |");
+    println!("                   par_dispatch");
     println!("  --n <count>      entity count (default 100000; cells handle 0 gracefully)");
     println!("  --rounds <r>     measured passes per variant (default 5;");
     println!("                   2 untimed warmup passes always run first)");
@@ -1109,6 +1235,7 @@ fn run_cell(cell: &'static str, rows: &mut Vec<Row>, n: usize, rounds: usize) {
         "sparse_changed" => cell_sparse_changed(rows, n, rounds),
         "clustered_types" => cell_clustered_types(rows, n, rounds),
         "mixed_bundle" => cell_mixed_bundle(rows, n, rounds),
+        "bulk_spawn" => cell_bulk_spawn(rows, n, rounds),
         "par_dispatch" => cell_par_dispatch(rows, n, rounds),
         other => unreachable!("validated cell {other:?}"),
     }
