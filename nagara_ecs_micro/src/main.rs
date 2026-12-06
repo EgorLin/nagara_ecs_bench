@@ -14,9 +14,10 @@
 //! ```
 
 use std::hint::black_box;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
 
-use nagara_ecs::{Changed, Entity, Query, TrackMask, World, WorldBuilder, WorldConfig, query};
+use nagara_ecs::{Changed, Entity, Query, TrackMask, With, World, WorldBuilder, WorldConfig, query};
 
 mod alloc;
 
@@ -40,6 +41,7 @@ const CELLS: &[&str] = &[
     "sparse_changed",
     "clustered_types",
     "mixed_bundle",
+    "par_dispatch",
 ];
 
 /// Warmup passes run before the measured rounds for every variant.
@@ -881,6 +883,92 @@ fn cell_mixed_bundle(rows: &mut Vec<Row>, n: usize, rounds: usize) {
 
 // ------------------------------------------------------------------ output
 
+/// `par_dispatch`: fixed cost of one parallel query dispatch.
+///
+/// The filter matches only one marker entity per 4096-slot chunk, so per-entity
+/// work is negligible and the timed region is dominated by pool dispatch.
+/// `serial` (`.threads(1)`) bypasses the pool and is the subtraction baseline;
+/// `thr2`/`thr4`/`thr8` show the dispatch cost at each shard count.
+fn cell_par_dispatch(rows: &mut Vec<Row>, n: usize, rounds: usize) {
+    if n == 0 {
+        skip_row(rows, "par_dispatch");
+        return;
+    }
+    let mut world = builder_for(n).types::<(C0, C1, C2)>().build();
+    let mut markers = 0u64;
+    for i in 0..n {
+        let v = [i as f32, 0.0];
+        if i % 4096 == 0 {
+            world.spawn_id((C0(v), C1(v), C2(v)));
+            markers += 1;
+        } else {
+            world.spawn_id((C0(v), C1(v)));
+        }
+    }
+    let chunks = n.div_ceil(4096);
+    let notes = format!("markers={markers}; chunks={chunks}; marker-filtered query");
+
+    for (variant, threads) in [("serial", 1usize), ("thr2", 2), ("thr4", 4), ("thr8", 8)] {
+        let mut q = query::<With<C2>>();
+        let hits = AtomicU64::new(0);
+        let stats = measure(rounds, &mut || {
+            hits.store(0, Ordering::Relaxed);
+            q.par_iter::<()>(&world)
+                .threads(threads)
+                .for_each(|()| {
+                    hits.fetch_add(1, Ordering::Relaxed);
+                });
+            hits.load(Ordering::Relaxed)
+        });
+        push_pass_stats(rows, "par_dispatch", variant, n, &stats, rounds);
+        push_row(
+            rows,
+            "par_dispatch",
+            variant,
+            n,
+            "items",
+            stats.work as f64,
+            "entities/pass",
+            &notes,
+        );
+    }
+
+    // Real per-entity work, used to locate the serial/parallel crossover.
+    let mut q = query::<()>();
+    let stats = measure(rounds, &mut || {
+        let mut sum = 0u64;
+        let mut count = 0u64;
+        for (a, b) in q.iter::<(&C0, &C1)>(&world) {
+            sum = sum.wrapping_add(a.0[0] as u64).wrapping_add(b.0[0] as u64);
+            count += 1;
+        }
+        black_box(sum);
+        count
+    });
+    push_pass_stats(rows, "par_dispatch", "light_serial", n, &stats, rounds);
+
+    for (variant, threads) in [("light_thr4", 4usize), ("light_thr8", 8)] {
+        let stats = measure(rounds, &mut || {
+            let (sum, count) = q
+                .par_iter::<(&C0, &C1)>(&world)
+                .threads(threads)
+                .fold(
+                    || (0u64, 0u64),
+                    |(s, c), (a, b)| {
+                        (
+                            s.wrapping_add(a.0[0] as u64).wrapping_add(b.0[0] as u64),
+                            c + 1,
+                        )
+                    },
+                    |(s1, c1), (s2, c2)| (s1.wrapping_add(s2), c1 + c2),
+                );
+            black_box(sum);
+            count
+        });
+        push_pass_stats(rows, "par_dispatch", variant, n, &stats, rounds);
+    }
+}
+
 fn fmt_num(v: f64) -> String {
     if !v.is_finite() {
         return "nan".into();
@@ -1020,6 +1108,7 @@ fn run_cell(cell: &'static str, rows: &mut Vec<Row>, n: usize, rounds: usize) {
         "sparse_changed" => cell_sparse_changed(rows, n, rounds),
         "clustered_types" => cell_clustered_types(rows, n, rounds),
         "mixed_bundle" => cell_mixed_bundle(rows, n, rounds),
+        "par_dispatch" => cell_par_dispatch(rows, n, rounds),
         other => unreachable!("validated cell {other:?}"),
     }
 }
