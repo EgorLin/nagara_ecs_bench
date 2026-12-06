@@ -50,7 +50,7 @@ jobs:
           key: ${{ runner.os }}-bench-smoke-cargo-${{ hashFiles('Cargo.lock') }}
       - name: Build release
         run: cargo build --release
-      # Tiny probes only; the full gate sweep is run manually (see docs/bench-changes.md).
+      # Tiny probes only; the full gate sweep is run manually.
       - name: Creation smoke probe
         run: >
           cargo run --release -- --family creation --workload spawn_batch
