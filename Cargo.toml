@@ -19,3 +19,13 @@ bevy_tasks = { version = "0.20", features = ["multi_threaded"] }
 rayon = "1.12"
 shipyard = "0.11.5"
 flecs_ecs = "0.2.2"
+
+# Local typecheck/smoke profile. Never use for recorded measurements:
+# it trades runtime code quality for faster rebuilds.
+[profile.release-fast]
+inherits = "release"
+opt-level = 2
+codegen-units = 256
+lto = false
+debug = 0
+incremental = true
