@@ -885,8 +885,9 @@ fn cell_mixed_bundle(rows: &mut Vec<Row>, n: usize, rounds: usize) {
 
 /// `par_dispatch`: fixed cost of one parallel query dispatch.
 ///
-/// The filter matches only one marker entity per 4096-slot chunk, so per-entity
-/// work is negligible and the timed region is dominated by pool dispatch.
+/// The filter matches one marker entity per 64-slot block, so per-entity work is
+/// negligible while the work-aware gate still estimates a full world and takes
+/// the parallel path. The timed region is therefore dominated by dispatch.
 /// `serial` (`.threads(1)`) bypasses the pool and is the subtraction baseline;
 /// `thr2`/`thr4`/`thr8` show the dispatch cost at each shard count.
 fn cell_par_dispatch(rows: &mut Vec<Row>, n: usize, rounds: usize) {
@@ -898,7 +899,7 @@ fn cell_par_dispatch(rows: &mut Vec<Row>, n: usize, rounds: usize) {
     let mut markers = 0u64;
     for i in 0..n {
         let v = [i as f32, 0.0];
-        if i % 4096 == 0 {
+        if i % 64 == 0 {
             world.spawn_id((C0(v), C1(v), C2(v)));
             markers += 1;
         } else {
@@ -906,7 +907,7 @@ fn cell_par_dispatch(rows: &mut Vec<Row>, n: usize, rounds: usize) {
         }
     }
     let chunks = n.div_ceil(4096);
-    let notes = format!("markers={markers}; chunks={chunks}; marker-filtered query");
+    let notes = format!("markers={markers}; chunks={chunks}; block-marker query");
 
     for (variant, threads) in [("serial", 1usize), ("thr2", 2), ("thr4", 4), ("thr8", 8)] {
         let mut q = query::<With<C2>>();
