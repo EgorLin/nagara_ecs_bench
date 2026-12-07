@@ -47,10 +47,10 @@ impl ArmKind {
         }
     }
 
-    /// Rust's global allocator only sees Rust allocations. The C flecs
-    /// allocator is invisible, so its alloc/byte cells are `n/a`.
+    /// Every arm's heap allocations are observed by `CountingAllocator` (including
+    /// `flecs` via `ecs_os_api` allocator hooks).
     pub fn allocs_observable(self) -> bool {
-        !matches!(self, Self::Flecs)
+        true
     }
 
     pub fn name(self) -> &'static str {

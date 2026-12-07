@@ -3,7 +3,8 @@ use super::common::*;
 pub(super) mod nagara_arm {
     use super::*;
     use nagara_ecs::{
-        Changed, Entity, Query, Read, TrackMask, Without, World, WorldBuilder, WorldConfig, Write,
+        Changed, Entity, Query, Read, TrackMask, With, Without, World, WorldBuilder, WorldConfig,
+        Write,
     };
 
     pub(in crate::harness::adapters) fn entry_set(world: &mut World, id: Entity, k: usize, i: usize) {
@@ -61,7 +62,10 @@ pub(super) mod nagara_arm {
             >,
         ),
         ReadFiltered(Query<(Read<C0>, Read<C1>), Without<C2>>),
+        ReadOptional(Query<(Read<C0>, Option<Read<C1>>), ()>),
         ReadChanged(Query<(Read<C0>, Read<C1>), Changed<C0>>),
+        DespawnFiltered(Query<(), With<C2>>),
+        IterDespawn(Query<(Read<C0>, Read<C1>), ()>),
         Write2(Query<(Write<C0>, Read<C1>), ()>),
         Write4(Query<(Write<C0>, Read<C1>, Read<C2>, Read<C3>), ()>),
         Write8(
@@ -204,10 +208,25 @@ pub(super) mod nagara_arm {
                 let _ = q.iter(world).next();
                 Prepared::ReadFiltered(q)
             }
+            K::ReadOptional => {
+                let mut q = Query::<(Read<C0>, Option<Read<C1>>), ()>::new();
+                let _ = q.iter(world).next();
+                Prepared::ReadOptional(q)
+            }
             K::ReadChanged => {
                 let mut q = Query::<(Read<C0>, Read<C1>), Changed<C0>>::new();
                 let _ = q.iter(world).next();
                 Prepared::ReadChanged(q)
+            }
+            K::DespawnFiltered50Pct => {
+                let mut q = Query::<(), With<C2>>::new();
+                q.update(world);
+                Prepared::DespawnFiltered(q)
+            }
+            K::IterDespawn10Pct => {
+                let mut q = Query::<(Read<C0>, Read<C1>), ()>::new();
+                q.update(world);
+                Prepared::IterDespawn(q)
             }
             K::WriteComponents => match components {
                 2 => {
@@ -280,11 +299,17 @@ pub(super) mod nagara_arm {
                 }
             } else if spec.builds_entities() {
                 for i in 0..spec.entities {
-                    let e = if spec.kind == K::ReadFiltered {
+                    let e = if matches!(spec.kind, K::ReadFiltered | K::DespawnFiltered50Pct) {
                         if filtered_has_decoy(i) {
                             world.spawn_id((C0(value(i, 0)), C1(value(i, 1)), C2(value(i, 2))))
                         } else {
                             world.spawn_id((C0(value(i, 0)), C1(value(i, 1))))
+                        }
+                    } else if spec.kind == K::ReadOptional {
+                        if optional_has_c1(i) {
+                            world.spawn_id((C0(value(i, 0)), C1(value(i, 1))))
+                        } else {
+                            world.spawn_id((C0(value(i, 0)),))
                         }
                     } else {
                         spawn_fixture(
@@ -330,26 +355,29 @@ pub(super) mod nagara_arm {
 
         fn supports(spec: &FixtureSpec) -> bool {
             match spec.kind {
-                K::SpawnEmpty => true,
+                K::SpawnEmpty | K::SpawnMixed => true,
                 K::SpawnBundle
                 | K::SpawnBatch
                 | K::AddComponents
                 | K::RemoveComponents
                 | K::AddRemoveC2
                 | K::DespawnAllEntities => spec.components <= 8,
+                K::DespawnFiltered50Pct => spec.components == 3,
                 K::ReadComponents => matches!(spec.components, 1 | 2 | 4 | 8),
                 K::ReadComponentsBlock => matches!(spec.components, 1 | 2),
                 K::ReadFragmented
                 | K::ReadFragmentedBlock
                 | K::ReadFiltered
+                | K::ReadOptional
                 | K::ReadChanged
+                | K::IterDespawn10Pct
                 | K::WriteComponentsBlock => spec.components == 2,
                 K::ParWriteComponents
                 | K::ParWriteHeavy
                 | K::ParWriteHeavyBlock
                 | K::ParReadHeavy => spec.components == 2,
                 K::WriteComponents => matches!(spec.components, 2 | 4 | 8),
-                K::UnusedQuery | K::MultiQuery | K::RandomEntityGet => true,
+                K::UnusedQuery | K::MultiQuery | K::RandomEntityGet | K::RandomEntityWrite => true,
             }
         }
 
@@ -366,6 +394,27 @@ pub(super) mod nagara_arm {
                 K::SpawnBundle => {
                     for i in 0..n {
                         black_box(spawn_dense(&mut fx.world, i, components));
+                    }
+                    n as u64
+                }
+                K::SpawnMixed => {
+                    for i in 0..n {
+                        let e = match i % 4 {
+                            0 => fx.world.spawn_id((C0(value(i, 0)), C1(value(i, 1)))),
+                            1 => fx
+                                .world
+                                .spawn_id((C0(value(i, 0)), C1(value(i, 1)), C2(value(i, 2)))),
+                            2 => fx
+                                .world
+                                .spawn_id((C0(value(i, 0)), C2(value(i, 2)), C3(value(i, 3)))),
+                            _ => fx.world.spawn_id((
+                                C0(value(i, 0)),
+                                C1(value(i, 1)),
+                                C2(value(i, 2)),
+                                C3(value(i, 3)),
+                            )),
+                        };
+                        black_box(e);
                     }
                     n as u64
                 }
@@ -543,6 +592,19 @@ pub(super) mod nagara_arm {
                     black_box(sum);
                     count
                 }
+                K::ReadOptional => {
+                    let mut sum = 0.0f64;
+                    let mut count = 0u64;
+                    let world = &fx.world;
+                    if let Prepared::ReadOptional(state) = &mut fx.prepared {
+                        for (a, b) in state.iter(world) {
+                            sum += a.0[0] as f64 + b.map_or(0.0, |b| b.0[0] as f64);
+                            count += 1;
+                        }
+                    }
+                    black_box(sum);
+                    count
+                }
                 K::ReadChanged => {
                     let mut sum = 0.0f64;
                     let mut count = 0u64;
@@ -700,12 +762,50 @@ pub(super) mod nagara_arm {
                     black_box(sum);
                     hits
                 }
+                K::RandomEntityWrite => {
+                    let mut hits = 0u64;
+                    for i in &fx.order {
+                        let e = fx.entities[*i];
+                        if let Some(mut entry) = fx.world.entity_mut(e)
+                            && let Some(p) = entry.get_mut::<C0>()
+                        {
+                            p.0[0] += 1.0;
+                            hits += 1;
+                        }
+                    }
+                    hits
+                }
                 K::DespawnAllEntities => {
                     for i in 0..fx.entities.len() {
                         let e = fx.entities[i];
                         fx.world.despawn(e);
                     }
                     n as u64
+                }
+                K::DespawnFiltered50Pct => {
+                    let world = &mut fx.world;
+                    if let Prepared::DespawnFiltered(state) = &mut fx.prepared {
+                        state.despawn_batch(world) as u64
+                    } else {
+                        0
+                    }
+                }
+                K::IterDespawn10Pct => {
+                    let mut count = 0u64;
+                    let world = &mut fx.world;
+                    if let Prepared::IterDespawn(state) = &mut fx.prepared {
+                        for mut entity in state.entities(world) {
+                            let x = entity.read::<C0>().0[0];
+                            if iter_despawn_hit(x as usize) {
+                                entity.despawn();
+                            } else {
+                                let b = entity.read::<C1>().0[0];
+                                entity.write::<C0>().0[0] += b;
+                            }
+                            count += 1;
+                        }
+                    }
+                    count
                 }
             }
         }
@@ -758,6 +858,18 @@ pub(super) mod nagara_arm {
                 K::DespawnAllEntities => {
                     check_despawned(&fx.entities, |entity| fx.world.entity(entity).is_some())
                 }
+                K::DespawnFiltered50Pct => check_partial_despawn(
+                    "despawn_filtered_50pct",
+                    &fx.entities,
+                    filtered_has_decoy,
+                    |entity| fx.world.entity(entity).is_some(),
+                ),
+                K::IterDespawn10Pct => check_partial_despawn(
+                    "iter_despawn_10pct",
+                    &fx.entities,
+                    iter_despawn_hit,
+                    |entity| fx.world.entity(entity).is_some(),
+                ),
                 _ => Ok(()),
             }
         }

@@ -182,7 +182,7 @@ fn rejects_inapplicable_layout_and_density() {
     let manifest = Manifest::load("matrix.toml").expect("manifest");
     let layout = params(&[
         "--family",
-        "iteration",
+        "read",
         "--workload",
         "read_components",
         "--layout",
@@ -203,7 +203,7 @@ fn rejects_inapplicable_layout_and_density() {
 
     let density = params(&[
         "--family",
-        "iteration",
+        "read",
         "--workload",
         "read_components",
         "--density",

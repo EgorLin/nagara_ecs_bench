@@ -1,0 +1,606 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="980" height="1276" viewBox="0 0 980 1276" role="img" aria-label="Speed Leaderboard by Family &amp; Lane (lower is better)">
+  <defs>
+    <style>
+      .bg { fill: #0d1117; }
+      .outer { fill: #161b22; stroke: #30363d; stroke-width: 1; }
+      .panel { fill: #0d1117; stroke: #30363d; stroke-width: 1; }
+      .title { font: 700 18px system-ui, -apple-system, Segoe UI, sans-serif; fill: #f0f6fc; }
+      .sub { font: 400 12px system-ui, -apple-system, Segoe UI, sans-serif; fill: #8b949e; }
+      .ptitle { font: 700 12px ui-monospace, SFMono-Regular, Menlo, monospace; fill: #e6edf3; }
+      .pcfg { font: 400 10.5px system-ui, -apple-system, Segoe UI, sans-serif; fill: #8b949e; }
+      .grid { stroke: #21262d; stroke-width: 0.9; stroke-dasharray: 2,2; }
+      .base { stroke: #30363d; stroke-width: 1.2; }
+      .yaxis { font: 500 9px ui-monospace, SFMono-Regular, Menlo, monospace; fill: #6e7681; }
+      .xaxis { font: 600 9.5px system-ui, -apple-system, Segoe UI, sans-serif; fill: #9ca3af; }
+      .val { font: 600 9.5px ui-monospace, SFMono-Regular, Menlo, monospace; fill: #c9d1d9; }
+      .val-best { font: 700 9.5px ui-monospace, SFMono-Regular, Menlo, monospace; fill: #f0f6fc; }
+      .missing-box { fill: #161b22; stroke: #30363d; stroke-width: 1; stroke-dasharray: 2.5,2.5; }
+      .missing-txt { font: 600 9px ui-monospace, SFMono-Regular, Menlo, monospace; fill: #6e7681; }
+      .legend { font: 600 11.5px system-ui, -apple-system, Segoe UI, sans-serif; fill: #e6edf3; }
+    </style>
+  </defs>
+  <rect class="bg" width="980" height="1276"/>
+  <rect class="outer" x="6" y="6" width="968" height="1264" rx="10"/>
+  <text class="title" x="22" y="32">Speed Leaderboard by Family &amp; Lane (lower is better)</text>
+  <text class="sub" x="22" y="50">Geometric mean ratio vs fastest arm per config (1.00 = fastest; bars capped at 6x; &#x27;—&#x27; = unsupported)</text>
+  <rect x="22" y="61" width="12" height="12" rx="3" fill="#f59e0b" stroke="#fde68a" stroke-width="1"/>
+  <text class="legend" x="39" y="71">nagara_ecs</text>
+  <rect x="146" y="61" width="12" height="12" rx="3" fill="#f87171"/>
+  <text class="legend" x="163" y="71">hecs</text>
+  <rect x="270" y="61" width="12" height="12" rx="3" fill="#a78bfa"/>
+  <text class="legend" x="287" y="71">bevy_ecs</text>
+  <rect x="394" y="61" width="12" height="12" rx="3" fill="#34d399"/>
+  <text class="legend" x="411" y="71">shipyard</text>
+  <rect x="518" y="61" width="12" height="12" rx="3" fill="#60a5fa"/>
+  <text class="legend" x="535" y="71">flecs</text>
+  <rect class="panel" x="16.0" y="84.0" width="228.0" height="186.0" rx="8"/>
+  <text class="ptitle" x="26.0" y="103.0">creation [base]</text>
+  <text class="pcfg" x="234.0" y="103.0" text-anchor="end">25 cfg</text>
+  <line class="grid" x1="42.0" y1="225.3" x2="234.0" y2="225.3"/>
+  <text class="yaxis" x="38.0" y="228.3" text-anchor="end">1x</text>
+  <line class="grid" x1="42.0" y1="204.7" x2="234.0" y2="204.7"/>
+  <text class="yaxis" x="38.0" y="207.7" text-anchor="end">2x</text>
+  <line class="grid" x1="42.0" y1="163.3" x2="234.0" y2="163.3"/>
+  <text class="yaxis" x="38.0" y="166.3" text-anchor="end">4x</text>
+  <line class="grid" x1="42.0" y1="122.0" x2="234.0" y2="122.0"/>
+  <text class="yaxis" x="38.0" y="125.0" text-anchor="end">6x+</text>
+  <line class="base" x1="42.0" y1="246.0" x2="234.0" y2="246.0"/>
+  <text class="xaxis" x="61.2" y="259.0" text-anchor="middle">nag</text>
+  <rect x="50.2" y="221.5" width="22.0" height="24.5" rx="2.5" fill="#f59e0b" stroke="#fde68a" stroke-width="1"/>
+  <text class="val" x="61.2" y="217.5" text-anchor="middle">1.18</text>
+  <text class="xaxis" x="99.6" y="259.0" text-anchor="middle">hecs</text>
+  <rect x="88.6" y="225.3" width="22.0" height="20.7" rx="2.5" fill="#f87171"/>
+  <text class="val-best" x="99.6" y="221.3" text-anchor="middle">1.00</text>
+  <text class="xaxis" x="138.0" y="259.0" text-anchor="middle">bevy</text>
+  <rect x="127.0" y="208.9" width="22.0" height="37.1" rx="2.5" fill="#a78bfa"/>
+  <text class="val" x="138.0" y="204.9" text-anchor="middle">1.80</text>
+  <text class="xaxis" x="176.4" y="259.0" text-anchor="middle">ship</text>
+  <rect x="165.4" y="224.5" width="22.0" height="21.5" rx="2.5" fill="#34d399"/>
+  <text class="val" x="176.4" y="220.5" text-anchor="middle">1.04</text>
+  <text class="xaxis" x="214.8" y="259.0" text-anchor="middle">flecs</text>
+  <rect x="203.8" y="134.2" width="22.0" height="111.8" rx="2.5" fill="#60a5fa"/>
+  <text class="val" x="214.8" y="130.2" text-anchor="middle">5.41</text>
+  <rect class="panel" x="256.0" y="84.0" width="228.0" height="186.0" rx="8"/>
+  <text class="ptitle" x="266.0" y="103.0">creation [types]</text>
+  <text class="pcfg" x="474.0" y="103.0" text-anchor="end">12 cfg</text>
+  <line class="grid" x1="282.0" y1="225.3" x2="474.0" y2="225.3"/>
+  <text class="yaxis" x="278.0" y="228.3" text-anchor="end">1x</text>
+  <line class="grid" x1="282.0" y1="204.7" x2="474.0" y2="204.7"/>
+  <text class="yaxis" x="278.0" y="207.7" text-anchor="end">2x</text>
+  <line class="grid" x1="282.0" y1="163.3" x2="474.0" y2="163.3"/>
+  <text class="yaxis" x="278.0" y="166.3" text-anchor="end">4x</text>
+  <line class="grid" x1="282.0" y1="122.0" x2="474.0" y2="122.0"/>
+  <text class="yaxis" x="278.0" y="125.0" text-anchor="end">6x+</text>
+  <line class="base" x1="282.0" y1="246.0" x2="474.0" y2="246.0"/>
+  <text class="xaxis" x="301.2" y="259.0" text-anchor="middle">nag</text>
+  <rect x="290.2" y="205.5" width="22.0" height="40.5" rx="2.5" fill="#f59e0b" stroke="#fde68a" stroke-width="1"/>
+  <text class="val" x="301.2" y="201.5" text-anchor="middle">1.96</text>
+  <text class="xaxis" x="339.6" y="259.0" text-anchor="middle">hecs</text>
+  <rect x="328.6" y="222.7" width="22.0" height="23.3" rx="2.5" fill="#f87171"/>
+  <text class="val" x="339.6" y="218.7" text-anchor="middle">1.13</text>
+  <text class="xaxis" x="378.0" y="259.0" text-anchor="middle">bevy</text>
+  <rect x="367.0" y="203.4" width="22.0" height="42.6" rx="2.5" fill="#a78bfa"/>
+  <text class="val" x="378.0" y="199.4" text-anchor="middle">2.06</text>
+  <text class="xaxis" x="416.4" y="259.0" text-anchor="middle">ship</text>
+  <rect x="405.4" y="225.3" width="22.0" height="20.7" rx="2.5" fill="#34d399"/>
+  <text class="val-best" x="416.4" y="221.3" text-anchor="middle">1.00</text>
+  <text class="xaxis" x="454.8" y="259.0" text-anchor="middle">flecs</text>
+  <rect x="443.8" y="176.8" width="22.0" height="69.2" rx="2.5" fill="#60a5fa"/>
+  <text class="val" x="454.8" y="172.8" text-anchor="middle">3.35</text>
+  <rect class="panel" x="496.0" y="84.0" width="228.0" height="186.0" rx="8"/>
+  <text class="ptitle" x="506.0" y="103.0">mutation [base]</text>
+  <text class="pcfg" x="714.0" y="103.0" text-anchor="end">26 cfg</text>
+  <line class="grid" x1="522.0" y1="225.3" x2="714.0" y2="225.3"/>
+  <text class="yaxis" x="518.0" y="228.3" text-anchor="end">1x</text>
+  <line class="grid" x1="522.0" y1="204.7" x2="714.0" y2="204.7"/>
+  <text class="yaxis" x="518.0" y="207.7" text-anchor="end">2x</text>
+  <line class="grid" x1="522.0" y1="163.3" x2="714.0" y2="163.3"/>
+  <text class="yaxis" x="518.0" y="166.3" text-anchor="end">4x</text>
+  <line class="grid" x1="522.0" y1="122.0" x2="714.0" y2="122.0"/>
+  <text class="yaxis" x="518.0" y="125.0" text-anchor="end">6x+</text>
+  <line class="base" x1="522.0" y1="246.0" x2="714.0" y2="246.0"/>
+  <text class="xaxis" x="541.2" y="259.0" text-anchor="middle">nag</text>
+  <rect x="530.2" y="225.3" width="22.0" height="20.7" rx="2.5" fill="#f59e0b" stroke="#fde68a" stroke-width="1"/>
+  <text class="val-best" x="541.2" y="221.3" text-anchor="middle">1.00</text>
+  <text class="xaxis" x="579.6" y="259.0" text-anchor="middle">hecs</text>
+  <rect x="568.6" y="198.6" width="22.0" height="47.4" rx="2.5" fill="#f87171"/>
+  <text class="val" x="579.6" y="194.6" text-anchor="middle">2.29</text>
+  <text class="xaxis" x="618.0" y="259.0" text-anchor="middle">bevy</text>
+  <rect x="607.0" y="174.0" width="22.0" height="72.0" rx="2.5" fill="#a78bfa"/>
+  <text class="val" x="618.0" y="170.0" text-anchor="middle">3.48</text>
+  <text class="xaxis" x="656.4" y="259.0" text-anchor="middle">ship</text>
+  <rect x="645.4" y="216.7" width="22.0" height="29.3" rx="2.5" fill="#34d399"/>
+  <text class="val" x="656.4" y="212.7" text-anchor="middle">1.42</text>
+  <text class="xaxis" x="694.8" y="259.0" text-anchor="middle">flecs</text>
+  <rect x="683.8" y="122.0" width="22.0" height="124.0" rx="2.5" fill="#60a5fa"/>
+  <line x1="683.8" y1="126.0" x2="705.8" y2="123.0" stroke="#0d1117" stroke-width="1.5"/>
+  <text class="val" x="694.8" y="118.0" text-anchor="middle">7.29</text>
+  <rect class="panel" x="736.0" y="84.0" width="228.0" height="186.0" rx="8"/>
+  <text class="ptitle" x="746.0" y="103.0">despawn [base]</text>
+  <text class="pcfg" x="954.0" y="103.0" text-anchor="end">6 cfg</text>
+  <line class="grid" x1="762.0" y1="225.3" x2="954.0" y2="225.3"/>
+  <text class="yaxis" x="758.0" y="228.3" text-anchor="end">1x</text>
+  <line class="grid" x1="762.0" y1="204.7" x2="954.0" y2="204.7"/>
+  <text class="yaxis" x="758.0" y="207.7" text-anchor="end">2x</text>
+  <line class="grid" x1="762.0" y1="163.3" x2="954.0" y2="163.3"/>
+  <text class="yaxis" x="758.0" y="166.3" text-anchor="end">4x</text>
+  <line class="grid" x1="762.0" y1="122.0" x2="954.0" y2="122.0"/>
+  <text class="yaxis" x="758.0" y="125.0" text-anchor="end">6x+</text>
+  <line class="base" x1="762.0" y1="246.0" x2="954.0" y2="246.0"/>
+  <text class="xaxis" x="781.2" y="259.0" text-anchor="middle">nag</text>
+  <rect x="770.2" y="225.3" width="22.0" height="20.7" rx="2.5" fill="#f59e0b" stroke="#fde68a" stroke-width="1"/>
+  <text class="val-best" x="781.2" y="221.3" text-anchor="middle">1.00</text>
+  <text class="xaxis" x="819.6" y="259.0" text-anchor="middle">hecs</text>
+  <rect x="808.6" y="220.1" width="22.0" height="25.9" rx="2.5" fill="#f87171"/>
+  <text class="val" x="819.6" y="216.1" text-anchor="middle">1.25</text>
+  <text class="xaxis" x="858.0" y="259.0" text-anchor="middle">bevy</text>
+  <rect x="847.0" y="157.6" width="22.0" height="88.4" rx="2.5" fill="#a78bfa"/>
+  <text class="val" x="858.0" y="153.6" text-anchor="middle">4.28</text>
+  <text class="xaxis" x="896.4" y="259.0" text-anchor="middle">ship</text>
+  <rect x="885.4" y="155.3" width="22.0" height="90.7" rx="2.5" fill="#34d399"/>
+  <text class="val" x="896.4" y="151.3" text-anchor="middle">4.39</text>
+  <text class="xaxis" x="934.8" y="259.0" text-anchor="middle">flecs</text>
+  <rect x="923.8" y="134.4" width="22.0" height="111.6" rx="2.5" fill="#60a5fa"/>
+  <text class="val" x="934.8" y="130.4" text-anchor="middle">5.40</text>
+  <rect class="panel" x="16.0" y="282.0" width="228.0" height="186.0" rx="8"/>
+  <text class="ptitle" x="26.0" y="301.0">despawn [types]</text>
+  <text class="pcfg" x="234.0" y="301.0" text-anchor="end">12 cfg</text>
+  <line class="grid" x1="42.0" y1="423.3" x2="234.0" y2="423.3"/>
+  <text class="yaxis" x="38.0" y="426.3" text-anchor="end">1x</text>
+  <line class="grid" x1="42.0" y1="402.7" x2="234.0" y2="402.7"/>
+  <text class="yaxis" x="38.0" y="405.7" text-anchor="end">2x</text>
+  <line class="grid" x1="42.0" y1="361.3" x2="234.0" y2="361.3"/>
+  <text class="yaxis" x="38.0" y="364.3" text-anchor="end">4x</text>
+  <line class="grid" x1="42.0" y1="320.0" x2="234.0" y2="320.0"/>
+  <text class="yaxis" x="38.0" y="323.0" text-anchor="end">6x+</text>
+  <line class="base" x1="42.0" y1="444.0" x2="234.0" y2="444.0"/>
+  <text class="xaxis" x="61.2" y="457.0" text-anchor="middle">nag</text>
+  <rect x="50.2" y="354.1" width="22.0" height="89.9" rx="2.5" fill="#f59e0b" stroke="#fde68a" stroke-width="1"/>
+  <text class="val" x="61.2" y="350.1" text-anchor="middle">4.35</text>
+  <text class="xaxis" x="99.6" y="457.0" text-anchor="middle">hecs</text>
+  <rect x="88.6" y="423.3" width="22.0" height="20.7" rx="2.5" fill="#f87171"/>
+  <text class="val-best" x="99.6" y="419.3" text-anchor="middle">1.00</text>
+  <text class="xaxis" x="138.0" y="457.0" text-anchor="middle">bevy</text>
+  <rect x="127.0" y="361.6" width="22.0" height="82.4" rx="2.5" fill="#a78bfa"/>
+  <text class="val" x="138.0" y="357.6" text-anchor="middle">3.99</text>
+  <text class="xaxis" x="176.4" y="457.0" text-anchor="middle">ship</text>
+  <rect x="165.4" y="320.0" width="22.0" height="124.0" rx="2.5" fill="#34d399"/>
+  <line x1="165.4" y1="324.0" x2="187.4" y2="321.0" stroke="#0d1117" stroke-width="1.5"/>
+  <text class="val" x="176.4" y="316.0" text-anchor="middle">127</text>
+  <text class="xaxis" x="214.8" y="457.0" text-anchor="middle">flecs</text>
+  <rect x="203.8" y="395.8" width="22.0" height="48.2" rx="2.5" fill="#60a5fa"/>
+  <text class="val" x="214.8" y="391.8" text-anchor="middle">2.33</text>
+  <rect class="panel" x="256.0" y="282.0" width="228.0" height="186.0" rx="8"/>
+  <text class="ptitle" x="266.0" y="301.0">read [base]</text>
+  <text class="pcfg" x="474.0" y="301.0" text-anchor="end">12 cfg</text>
+  <line class="grid" x1="282.0" y1="423.3" x2="474.0" y2="423.3"/>
+  <text class="yaxis" x="278.0" y="426.3" text-anchor="end">1x</text>
+  <line class="grid" x1="282.0" y1="402.7" x2="474.0" y2="402.7"/>
+  <text class="yaxis" x="278.0" y="405.7" text-anchor="end">2x</text>
+  <line class="grid" x1="282.0" y1="361.3" x2="474.0" y2="361.3"/>
+  <text class="yaxis" x="278.0" y="364.3" text-anchor="end">4x</text>
+  <line class="grid" x1="282.0" y1="320.0" x2="474.0" y2="320.0"/>
+  <text class="yaxis" x="278.0" y="323.0" text-anchor="end">6x+</text>
+  <line class="base" x1="282.0" y1="444.0" x2="474.0" y2="444.0"/>
+  <text class="xaxis" x="301.2" y="457.0" text-anchor="middle">nag</text>
+  <rect x="290.2" y="417.6" width="22.0" height="26.4" rx="2.5" fill="#f59e0b" stroke="#fde68a" stroke-width="1"/>
+  <text class="val" x="301.2" y="413.6" text-anchor="middle">1.28</text>
+  <text class="xaxis" x="339.6" y="457.0" text-anchor="middle">hecs</text>
+  <rect x="328.6" y="420.8" width="22.0" height="23.2" rx="2.5" fill="#f87171"/>
+  <text class="val" x="339.6" y="416.8" text-anchor="middle">1.12</text>
+  <text class="xaxis" x="378.0" y="457.0" text-anchor="middle">bevy</text>
+  <rect x="367.0" y="420.7" width="22.0" height="23.3" rx="2.5" fill="#a78bfa"/>
+  <text class="val" x="378.0" y="416.7" text-anchor="middle">1.13</text>
+  <text class="xaxis" x="416.4" y="457.0" text-anchor="middle">ship</text>
+  <rect x="405.4" y="375.9" width="22.0" height="68.1" rx="2.5" fill="#34d399"/>
+  <text class="val" x="416.4" y="371.9" text-anchor="middle">3.29</text>
+  <text class="xaxis" x="454.8" y="457.0" text-anchor="middle">flecs</text>
+  <rect x="443.8" y="423.3" width="22.0" height="20.7" rx="2.5" fill="#60a5fa"/>
+  <text class="val-best" x="454.8" y="419.3" text-anchor="middle">1.00</text>
+  <rect class="panel" x="496.0" y="282.0" width="228.0" height="186.0" rx="8"/>
+  <text class="ptitle" x="506.0" y="301.0">read [block]</text>
+  <text class="pcfg" x="714.0" y="301.0" text-anchor="end">3 cfg</text>
+  <line class="grid" x1="522.0" y1="423.3" x2="714.0" y2="423.3"/>
+  <text class="yaxis" x="518.0" y="426.3" text-anchor="end">1x</text>
+  <line class="grid" x1="522.0" y1="402.7" x2="714.0" y2="402.7"/>
+  <text class="yaxis" x="518.0" y="405.7" text-anchor="end">2x</text>
+  <line class="grid" x1="522.0" y1="361.3" x2="714.0" y2="361.3"/>
+  <text class="yaxis" x="518.0" y="364.3" text-anchor="end">4x</text>
+  <line class="grid" x1="522.0" y1="320.0" x2="714.0" y2="320.0"/>
+  <text class="yaxis" x="518.0" y="323.0" text-anchor="end">6x+</text>
+  <line class="base" x1="522.0" y1="444.0" x2="714.0" y2="444.0"/>
+  <text class="xaxis" x="541.2" y="457.0" text-anchor="middle">nag</text>
+  <rect x="530.2" y="423.3" width="22.0" height="20.7" rx="2.5" fill="#f59e0b" stroke="#fde68a" stroke-width="1"/>
+  <text class="val-best" x="541.2" y="419.3" text-anchor="middle">1.00</text>
+  <text class="xaxis" x="579.6" y="457.0" text-anchor="middle">hecs</text>
+  <rect class="missing-box" x="568.6" y="426.0" width="22.0" height="18.0" rx="2"/>
+  <text class="missing-txt" x="579.6" y="438.0" text-anchor="middle">—</text>
+  <text class="xaxis" x="618.0" y="457.0" text-anchor="middle">bevy</text>
+  <rect class="missing-box" x="607.0" y="426.0" width="22.0" height="18.0" rx="2"/>
+  <text class="missing-txt" x="618.0" y="438.0" text-anchor="middle">—</text>
+  <text class="xaxis" x="656.4" y="457.0" text-anchor="middle">ship</text>
+  <rect class="missing-box" x="645.4" y="426.0" width="22.0" height="18.0" rx="2"/>
+  <text class="missing-txt" x="656.4" y="438.0" text-anchor="middle">—</text>
+  <text class="xaxis" x="694.8" y="457.0" text-anchor="middle">flecs</text>
+  <rect x="683.8" y="420.0" width="22.0" height="24.0" rx="2.5" fill="#60a5fa"/>
+  <text class="val" x="694.8" y="416.0" text-anchor="middle">1.16</text>
+  <rect class="panel" x="736.0" y="282.0" width="228.0" height="186.0" rx="8"/>
+  <text class="ptitle" x="746.0" y="301.0">read [types]</text>
+  <text class="pcfg" x="954.0" y="301.0" text-anchor="end">11 cfg</text>
+  <line class="grid" x1="762.0" y1="423.3" x2="954.0" y2="423.3"/>
+  <text class="yaxis" x="758.0" y="426.3" text-anchor="end">1x</text>
+  <line class="grid" x1="762.0" y1="402.7" x2="954.0" y2="402.7"/>
+  <text class="yaxis" x="758.0" y="405.7" text-anchor="end">2x</text>
+  <line class="grid" x1="762.0" y1="361.3" x2="954.0" y2="361.3"/>
+  <text class="yaxis" x="758.0" y="364.3" text-anchor="end">4x</text>
+  <line class="grid" x1="762.0" y1="320.0" x2="954.0" y2="320.0"/>
+  <text class="yaxis" x="758.0" y="323.0" text-anchor="end">6x+</text>
+  <line class="base" x1="762.0" y1="444.0" x2="954.0" y2="444.0"/>
+  <text class="xaxis" x="781.2" y="457.0" text-anchor="middle">nag</text>
+  <rect x="770.2" y="423.3" width="22.0" height="20.7" rx="2.5" fill="#f59e0b" stroke="#fde68a" stroke-width="1"/>
+  <text class="val-best" x="781.2" y="419.3" text-anchor="middle">1.00</text>
+  <text class="xaxis" x="819.6" y="457.0" text-anchor="middle">hecs</text>
+  <rect x="808.6" y="410.0" width="22.0" height="34.0" rx="2.5" fill="#f87171"/>
+  <text class="val" x="819.6" y="406.0" text-anchor="middle">1.65</text>
+  <text class="xaxis" x="858.0" y="457.0" text-anchor="middle">bevy</text>
+  <rect x="847.0" y="407.0" width="22.0" height="37.0" rx="2.5" fill="#a78bfa"/>
+  <text class="val" x="858.0" y="403.0" text-anchor="middle">1.79</text>
+  <text class="xaxis" x="896.4" y="457.0" text-anchor="middle">ship</text>
+  <rect x="885.4" y="412.6" width="22.0" height="31.4" rx="2.5" fill="#34d399"/>
+  <text class="val" x="896.4" y="408.6" text-anchor="middle">1.52</text>
+  <text class="xaxis" x="934.8" y="457.0" text-anchor="middle">flecs</text>
+  <rect x="923.8" y="422.1" width="22.0" height="21.9" rx="2.5" fill="#60a5fa"/>
+  <text class="val" x="934.8" y="418.1" text-anchor="middle">1.06</text>
+  <rect class="panel" x="16.0" y="480.0" width="228.0" height="186.0" rx="8"/>
+  <text class="ptitle" x="26.0" y="499.0">read [types+block]</text>
+  <text class="pcfg" x="234.0" y="499.0" text-anchor="end">12 cfg</text>
+  <line class="grid" x1="42.0" y1="621.3" x2="234.0" y2="621.3"/>
+  <text class="yaxis" x="38.0" y="624.3" text-anchor="end">1x</text>
+  <line class="grid" x1="42.0" y1="600.7" x2="234.0" y2="600.7"/>
+  <text class="yaxis" x="38.0" y="603.7" text-anchor="end">2x</text>
+  <line class="grid" x1="42.0" y1="559.3" x2="234.0" y2="559.3"/>
+  <text class="yaxis" x="38.0" y="562.3" text-anchor="end">4x</text>
+  <line class="grid" x1="42.0" y1="518.0" x2="234.0" y2="518.0"/>
+  <text class="yaxis" x="38.0" y="521.0" text-anchor="end">6x+</text>
+  <line class="base" x1="42.0" y1="642.0" x2="234.0" y2="642.0"/>
+  <text class="xaxis" x="61.2" y="655.0" text-anchor="middle">nag</text>
+  <rect x="50.2" y="621.3" width="22.0" height="20.7" rx="2.5" fill="#f59e0b" stroke="#fde68a" stroke-width="1"/>
+  <text class="val-best" x="61.2" y="617.3" text-anchor="middle">1.00</text>
+  <text class="xaxis" x="99.6" y="655.0" text-anchor="middle">hecs</text>
+  <rect class="missing-box" x="88.6" y="624.0" width="22.0" height="18.0" rx="2"/>
+  <text class="missing-txt" x="99.6" y="636.0" text-anchor="middle">—</text>
+  <text class="xaxis" x="138.0" y="655.0" text-anchor="middle">bevy</text>
+  <rect class="missing-box" x="127.0" y="624.0" width="22.0" height="18.0" rx="2"/>
+  <text class="missing-txt" x="138.0" y="636.0" text-anchor="middle">—</text>
+  <text class="xaxis" x="176.4" y="655.0" text-anchor="middle">ship</text>
+  <rect class="missing-box" x="165.4" y="624.0" width="22.0" height="18.0" rx="2"/>
+  <text class="missing-txt" x="176.4" y="636.0" text-anchor="middle">—</text>
+  <text class="xaxis" x="214.8" y="655.0" text-anchor="middle">flecs</text>
+  <rect x="203.8" y="589.7" width="22.0" height="52.3" rx="2.5" fill="#60a5fa"/>
+  <text class="val" x="214.8" y="585.7" text-anchor="middle">2.53</text>
+  <rect class="panel" x="256.0" y="480.0" width="228.0" height="186.0" rx="8"/>
+  <text class="ptitle" x="266.0" y="499.0">write [base]</text>
+  <text class="pcfg" x="474.0" y="499.0" text-anchor="end">9 cfg</text>
+  <line class="grid" x1="282.0" y1="621.3" x2="474.0" y2="621.3"/>
+  <text class="yaxis" x="278.0" y="624.3" text-anchor="end">1x</text>
+  <line class="grid" x1="282.0" y1="600.7" x2="474.0" y2="600.7"/>
+  <text class="yaxis" x="278.0" y="603.7" text-anchor="end">2x</text>
+  <line class="grid" x1="282.0" y1="559.3" x2="474.0" y2="559.3"/>
+  <text class="yaxis" x="278.0" y="562.3" text-anchor="end">4x</text>
+  <line class="grid" x1="282.0" y1="518.0" x2="474.0" y2="518.0"/>
+  <text class="yaxis" x="278.0" y="521.0" text-anchor="end">6x+</text>
+  <line class="base" x1="282.0" y1="642.0" x2="474.0" y2="642.0"/>
+  <text class="xaxis" x="301.2" y="655.0" text-anchor="middle">nag</text>
+  <rect x="290.2" y="602.3" width="22.0" height="39.7" rx="2.5" fill="#f59e0b" stroke="#fde68a" stroke-width="1"/>
+  <text class="val" x="301.2" y="598.3" text-anchor="middle">1.92</text>
+  <text class="xaxis" x="339.6" y="655.0" text-anchor="middle">hecs</text>
+  <rect x="328.6" y="610.2" width="22.0" height="31.8" rx="2.5" fill="#f87171"/>
+  <text class="val" x="339.6" y="606.2" text-anchor="middle">1.54</text>
+  <text class="xaxis" x="378.0" y="655.0" text-anchor="middle">bevy</text>
+  <rect x="367.0" y="607.7" width="22.0" height="34.3" rx="2.5" fill="#a78bfa"/>
+  <text class="val" x="378.0" y="603.7" text-anchor="middle">1.66</text>
+  <text class="xaxis" x="416.4" y="655.0" text-anchor="middle">ship</text>
+  <rect x="405.4" y="518.0" width="22.0" height="124.0" rx="2.5" fill="#34d399"/>
+  <line x1="405.4" y1="522.0" x2="427.4" y2="519.0" stroke="#0d1117" stroke-width="1.5"/>
+  <text class="val" x="416.4" y="514.0" text-anchor="middle">7.98</text>
+  <text class="xaxis" x="454.8" y="655.0" text-anchor="middle">flecs</text>
+  <rect x="443.8" y="621.3" width="22.0" height="20.7" rx="2.5" fill="#60a5fa"/>
+  <text class="val-best" x="454.8" y="617.3" text-anchor="middle">1.00</text>
+  <rect class="panel" x="496.0" y="480.0" width="228.0" height="186.0" rx="8"/>
+  <text class="ptitle" x="506.0" y="499.0">write [block]</text>
+  <text class="pcfg" x="714.0" y="499.0" text-anchor="end">3 cfg</text>
+  <line class="grid" x1="522.0" y1="621.3" x2="714.0" y2="621.3"/>
+  <text class="yaxis" x="518.0" y="624.3" text-anchor="end">1x</text>
+  <line class="grid" x1="522.0" y1="600.7" x2="714.0" y2="600.7"/>
+  <text class="yaxis" x="518.0" y="603.7" text-anchor="end">2x</text>
+  <line class="grid" x1="522.0" y1="559.3" x2="714.0" y2="559.3"/>
+  <text class="yaxis" x="518.0" y="562.3" text-anchor="end">4x</text>
+  <line class="grid" x1="522.0" y1="518.0" x2="714.0" y2="518.0"/>
+  <text class="yaxis" x="518.0" y="521.0" text-anchor="end">6x+</text>
+  <line class="base" x1="522.0" y1="642.0" x2="714.0" y2="642.0"/>
+  <text class="xaxis" x="541.2" y="655.0" text-anchor="middle">nag</text>
+  <rect x="530.2" y="621.3" width="22.0" height="20.7" rx="2.5" fill="#f59e0b" stroke="#fde68a" stroke-width="1"/>
+  <text class="val-best" x="541.2" y="617.3" text-anchor="middle">1.00</text>
+  <text class="xaxis" x="579.6" y="655.0" text-anchor="middle">hecs</text>
+  <rect class="missing-box" x="568.6" y="624.0" width="22.0" height="18.0" rx="2"/>
+  <text class="missing-txt" x="579.6" y="636.0" text-anchor="middle">—</text>
+  <text class="xaxis" x="618.0" y="655.0" text-anchor="middle">bevy</text>
+  <rect class="missing-box" x="607.0" y="624.0" width="22.0" height="18.0" rx="2"/>
+  <text class="missing-txt" x="618.0" y="636.0" text-anchor="middle">—</text>
+  <text class="xaxis" x="656.4" y="655.0" text-anchor="middle">ship</text>
+  <rect class="missing-box" x="645.4" y="624.0" width="22.0" height="18.0" rx="2"/>
+  <text class="missing-txt" x="656.4" y="636.0" text-anchor="middle">—</text>
+  <text class="xaxis" x="694.8" y="655.0" text-anchor="middle">flecs</text>
+  <rect x="683.8" y="616.7" width="22.0" height="25.3" rx="2.5" fill="#60a5fa"/>
+  <text class="val" x="694.8" y="612.7" text-anchor="middle">1.23</text>
+  <rect class="panel" x="736.0" y="480.0" width="228.0" height="186.0" rx="8"/>
+  <text class="ptitle" x="746.0" y="499.0">write [types]</text>
+  <text class="pcfg" x="954.0" y="499.0" text-anchor="end">11 cfg</text>
+  <line class="grid" x1="762.0" y1="621.3" x2="954.0" y2="621.3"/>
+  <text class="yaxis" x="758.0" y="624.3" text-anchor="end">1x</text>
+  <line class="grid" x1="762.0" y1="600.7" x2="954.0" y2="600.7"/>
+  <text class="yaxis" x="758.0" y="603.7" text-anchor="end">2x</text>
+  <line class="grid" x1="762.0" y1="559.3" x2="954.0" y2="559.3"/>
+  <text class="yaxis" x="758.0" y="562.3" text-anchor="end">4x</text>
+  <line class="grid" x1="762.0" y1="518.0" x2="954.0" y2="518.0"/>
+  <text class="yaxis" x="758.0" y="521.0" text-anchor="end">6x+</text>
+  <line class="base" x1="762.0" y1="642.0" x2="954.0" y2="642.0"/>
+  <text class="xaxis" x="781.2" y="655.0" text-anchor="middle">nag</text>
+  <rect x="770.2" y="621.3" width="22.0" height="20.7" rx="2.5" fill="#f59e0b" stroke="#fde68a" stroke-width="1"/>
+  <text class="val-best" x="781.2" y="617.3" text-anchor="middle">1.00</text>
+  <text class="xaxis" x="819.6" y="655.0" text-anchor="middle">hecs</text>
+  <rect x="808.6" y="587.4" width="22.0" height="54.6" rx="2.5" fill="#f87171"/>
+  <text class="val" x="819.6" y="583.4" text-anchor="middle">2.64</text>
+  <text class="xaxis" x="858.0" y="655.0" text-anchor="middle">bevy</text>
+  <rect x="847.0" y="585.6" width="22.0" height="56.4" rx="2.5" fill="#a78bfa"/>
+  <text class="val" x="858.0" y="581.6" text-anchor="middle">2.73</text>
+  <text class="xaxis" x="896.4" y="655.0" text-anchor="middle">ship</text>
+  <rect x="885.4" y="614.2" width="22.0" height="27.8" rx="2.5" fill="#34d399"/>
+  <text class="val" x="896.4" y="610.2" text-anchor="middle">1.34</text>
+  <text class="xaxis" x="934.8" y="655.0" text-anchor="middle">flecs</text>
+  <rect x="923.8" y="608.8" width="22.0" height="33.2" rx="2.5" fill="#60a5fa"/>
+  <text class="val" x="934.8" y="604.8" text-anchor="middle">1.60</text>
+  <rect class="panel" x="16.0" y="678.0" width="228.0" height="186.0" rx="8"/>
+  <text class="ptitle" x="26.0" y="697.0">write [types+block]</text>
+  <text class="pcfg" x="234.0" y="697.0" text-anchor="end">12 cfg</text>
+  <line class="grid" x1="42.0" y1="819.3" x2="234.0" y2="819.3"/>
+  <text class="yaxis" x="38.0" y="822.3" text-anchor="end">1x</text>
+  <line class="grid" x1="42.0" y1="798.7" x2="234.0" y2="798.7"/>
+  <text class="yaxis" x="38.0" y="801.7" text-anchor="end">2x</text>
+  <line class="grid" x1="42.0" y1="757.3" x2="234.0" y2="757.3"/>
+  <text class="yaxis" x="38.0" y="760.3" text-anchor="end">4x</text>
+  <line class="grid" x1="42.0" y1="716.0" x2="234.0" y2="716.0"/>
+  <text class="yaxis" x="38.0" y="719.0" text-anchor="end">6x+</text>
+  <line class="base" x1="42.0" y1="840.0" x2="234.0" y2="840.0"/>
+  <text class="xaxis" x="61.2" y="853.0" text-anchor="middle">nag</text>
+  <rect x="50.2" y="819.3" width="22.0" height="20.7" rx="2.5" fill="#f59e0b" stroke="#fde68a" stroke-width="1"/>
+  <text class="val-best" x="61.2" y="815.3" text-anchor="middle">1.00</text>
+  <text class="xaxis" x="99.6" y="853.0" text-anchor="middle">hecs</text>
+  <rect class="missing-box" x="88.6" y="822.0" width="22.0" height="18.0" rx="2"/>
+  <text class="missing-txt" x="99.6" y="834.0" text-anchor="middle">—</text>
+  <text class="xaxis" x="138.0" y="853.0" text-anchor="middle">bevy</text>
+  <rect class="missing-box" x="127.0" y="822.0" width="22.0" height="18.0" rx="2"/>
+  <text class="missing-txt" x="138.0" y="834.0" text-anchor="middle">—</text>
+  <text class="xaxis" x="176.4" y="853.0" text-anchor="middle">ship</text>
+  <rect class="missing-box" x="165.4" y="822.0" width="22.0" height="18.0" rx="2"/>
+  <text class="missing-txt" x="176.4" y="834.0" text-anchor="middle">—</text>
+  <text class="xaxis" x="214.8" y="853.0" text-anchor="middle">flecs</text>
+  <rect x="203.8" y="787.8" width="22.0" height="52.2" rx="2.5" fill="#60a5fa"/>
+  <text class="val" x="214.8" y="783.8" text-anchor="middle">2.53</text>
+  <rect class="panel" x="256.0" y="678.0" width="228.0" height="186.0" rx="8"/>
+  <text class="ptitle" x="266.0" y="697.0">query [base]</text>
+  <text class="pcfg" x="474.0" y="697.0" text-anchor="end">23 cfg</text>
+  <line class="grid" x1="282.0" y1="819.3" x2="474.0" y2="819.3"/>
+  <text class="yaxis" x="278.0" y="822.3" text-anchor="end">1x</text>
+  <line class="grid" x1="282.0" y1="798.7" x2="474.0" y2="798.7"/>
+  <text class="yaxis" x="278.0" y="801.7" text-anchor="end">2x</text>
+  <line class="grid" x1="282.0" y1="757.3" x2="474.0" y2="757.3"/>
+  <text class="yaxis" x="278.0" y="760.3" text-anchor="end">4x</text>
+  <line class="grid" x1="282.0" y1="716.0" x2="474.0" y2="716.0"/>
+  <text class="yaxis" x="278.0" y="719.0" text-anchor="end">6x+</text>
+  <line class="base" x1="282.0" y1="840.0" x2="474.0" y2="840.0"/>
+  <text class="xaxis" x="301.2" y="853.0" text-anchor="middle">nag</text>
+  <rect x="290.2" y="808.1" width="22.0" height="31.9" rx="2.5" fill="#f59e0b" stroke="#fde68a" stroke-width="1"/>
+  <text class="val" x="301.2" y="804.1" text-anchor="middle">1.54</text>
+  <text class="xaxis" x="339.6" y="853.0" text-anchor="middle">hecs</text>
+  <rect x="328.6" y="808.3" width="22.0" height="31.7" rx="2.5" fill="#f87171"/>
+  <text class="val" x="339.6" y="804.3" text-anchor="middle">1.53</text>
+  <text class="xaxis" x="378.0" y="853.0" text-anchor="middle">bevy</text>
+  <rect x="367.0" y="819.3" width="22.0" height="20.7" rx="2.5" fill="#a78bfa"/>
+  <text class="val-best" x="378.0" y="815.3" text-anchor="middle">1.00</text>
+  <text class="xaxis" x="416.4" y="853.0" text-anchor="middle">ship</text>
+  <rect x="405.4" y="776.9" width="22.0" height="63.1" rx="2.5" fill="#34d399"/>
+  <text class="val" x="416.4" y="772.9" text-anchor="middle">3.05</text>
+  <text class="xaxis" x="454.8" y="853.0" text-anchor="middle">flecs</text>
+  <rect x="443.8" y="805.9" width="22.0" height="34.1" rx="2.5" fill="#60a5fa"/>
+  <text class="val" x="454.8" y="801.9" text-anchor="middle">1.65</text>
+  <rect class="panel" x="496.0" y="678.0" width="228.0" height="186.0" rx="8"/>
+  <text class="ptitle" x="506.0" y="697.0">query [block]</text>
+  <text class="pcfg" x="714.0" y="697.0" text-anchor="end">12 cfg</text>
+  <line class="grid" x1="522.0" y1="819.3" x2="714.0" y2="819.3"/>
+  <text class="yaxis" x="518.0" y="822.3" text-anchor="end">1x</text>
+  <line class="grid" x1="522.0" y1="798.7" x2="714.0" y2="798.7"/>
+  <text class="yaxis" x="518.0" y="801.7" text-anchor="end">2x</text>
+  <line class="grid" x1="522.0" y1="757.3" x2="714.0" y2="757.3"/>
+  <text class="yaxis" x="518.0" y="760.3" text-anchor="end">4x</text>
+  <line class="grid" x1="522.0" y1="716.0" x2="714.0" y2="716.0"/>
+  <text class="yaxis" x="518.0" y="719.0" text-anchor="end">6x+</text>
+  <line class="base" x1="522.0" y1="840.0" x2="714.0" y2="840.0"/>
+  <text class="xaxis" x="541.2" y="853.0" text-anchor="middle">nag</text>
+  <rect x="530.2" y="795.5" width="22.0" height="44.5" rx="2.5" fill="#f59e0b" stroke="#fde68a" stroke-width="1"/>
+  <text class="val" x="541.2" y="791.5" text-anchor="middle">2.15</text>
+  <text class="xaxis" x="579.6" y="853.0" text-anchor="middle">hecs</text>
+  <rect class="missing-box" x="568.6" y="822.0" width="22.0" height="18.0" rx="2"/>
+  <text class="missing-txt" x="579.6" y="834.0" text-anchor="middle">—</text>
+  <text class="xaxis" x="618.0" y="853.0" text-anchor="middle">bevy</text>
+  <rect class="missing-box" x="607.0" y="822.0" width="22.0" height="18.0" rx="2"/>
+  <text class="missing-txt" x="618.0" y="834.0" text-anchor="middle">—</text>
+  <text class="xaxis" x="656.4" y="853.0" text-anchor="middle">ship</text>
+  <rect class="missing-box" x="645.4" y="822.0" width="22.0" height="18.0" rx="2"/>
+  <text class="missing-txt" x="656.4" y="834.0" text-anchor="middle">—</text>
+  <text class="xaxis" x="694.8" y="853.0" text-anchor="middle">flecs</text>
+  <rect x="683.8" y="819.3" width="22.0" height="20.7" rx="2.5" fill="#60a5fa"/>
+  <text class="val-best" x="694.8" y="815.3" text-anchor="middle">1.00</text>
+  <rect class="panel" x="736.0" y="678.0" width="228.0" height="186.0" rx="8"/>
+  <text class="ptitle" x="746.0" y="697.0">tracking [base]</text>
+  <text class="pcfg" x="954.0" y="697.0" text-anchor="end">2 cfg</text>
+  <line class="grid" x1="762.0" y1="819.3" x2="954.0" y2="819.3"/>
+  <text class="yaxis" x="758.0" y="822.3" text-anchor="end">1x</text>
+  <line class="grid" x1="762.0" y1="798.7" x2="954.0" y2="798.7"/>
+  <text class="yaxis" x="758.0" y="801.7" text-anchor="end">2x</text>
+  <line class="grid" x1="762.0" y1="757.3" x2="954.0" y2="757.3"/>
+  <text class="yaxis" x="758.0" y="760.3" text-anchor="end">4x</text>
+  <line class="grid" x1="762.0" y1="716.0" x2="954.0" y2="716.0"/>
+  <text class="yaxis" x="758.0" y="719.0" text-anchor="end">6x+</text>
+  <line class="base" x1="762.0" y1="840.0" x2="954.0" y2="840.0"/>
+  <text class="xaxis" x="781.2" y="853.0" text-anchor="middle">nag</text>
+  <rect x="770.2" y="819.3" width="22.0" height="20.7" rx="2.5" fill="#f59e0b" stroke="#fde68a" stroke-width="1"/>
+  <text class="val-best" x="781.2" y="815.3" text-anchor="middle">1.00</text>
+  <text class="xaxis" x="819.6" y="853.0" text-anchor="middle">hecs</text>
+  <rect class="missing-box" x="808.6" y="822.0" width="22.0" height="18.0" rx="2"/>
+  <text class="missing-txt" x="819.6" y="834.0" text-anchor="middle">—</text>
+  <text class="xaxis" x="858.0" y="853.0" text-anchor="middle">bevy</text>
+  <rect x="847.0" y="775.6" width="22.0" height="64.4" rx="2.5" fill="#a78bfa"/>
+  <text class="val" x="858.0" y="771.6" text-anchor="middle">3.12</text>
+  <text class="xaxis" x="896.4" y="853.0" text-anchor="middle">ship</text>
+  <rect class="missing-box" x="885.4" y="822.0" width="22.0" height="18.0" rx="2"/>
+  <text class="missing-txt" x="896.4" y="834.0" text-anchor="middle">—</text>
+  <text class="xaxis" x="934.8" y="853.0" text-anchor="middle">flecs</text>
+  <rect class="missing-box" x="923.8" y="822.0" width="22.0" height="18.0" rx="2"/>
+  <text class="missing-txt" x="934.8" y="834.0" text-anchor="middle">—</text>
+  <rect class="panel" x="16.0" y="876.0" width="228.0" height="186.0" rx="8"/>
+  <text class="ptitle" x="26.0" y="895.0">structural_iter [base]</text>
+  <text class="pcfg" x="234.0" y="895.0" text-anchor="end">2 cfg</text>
+  <line class="grid" x1="42.0" y1="1017.3" x2="234.0" y2="1017.3"/>
+  <text class="yaxis" x="38.0" y="1020.3" text-anchor="end">1x</text>
+  <line class="grid" x1="42.0" y1="996.7" x2="234.0" y2="996.7"/>
+  <text class="yaxis" x="38.0" y="999.7" text-anchor="end">2x</text>
+  <line class="grid" x1="42.0" y1="955.3" x2="234.0" y2="955.3"/>
+  <text class="yaxis" x="38.0" y="958.3" text-anchor="end">4x</text>
+  <line class="grid" x1="42.0" y1="914.0" x2="234.0" y2="914.0"/>
+  <text class="yaxis" x="38.0" y="917.0" text-anchor="end">6x+</text>
+  <line class="base" x1="42.0" y1="1038.0" x2="234.0" y2="1038.0"/>
+  <text class="xaxis" x="61.2" y="1051.0" text-anchor="middle">nag</text>
+  <rect x="50.2" y="925.4" width="22.0" height="112.6" rx="2.5" fill="#f59e0b" stroke="#fde68a" stroke-width="1"/>
+  <text class="val" x="61.2" y="921.4" text-anchor="middle">5.45</text>
+  <text class="xaxis" x="99.6" y="1051.0" text-anchor="middle">hecs</text>
+  <rect x="88.6" y="1017.3" width="22.0" height="20.7" rx="2.5" fill="#f87171"/>
+  <text class="val-best" x="99.6" y="1013.3" text-anchor="middle">1.00</text>
+  <text class="xaxis" x="138.0" y="1051.0" text-anchor="middle">bevy</text>
+  <rect x="127.0" y="995.3" width="22.0" height="42.7" rx="2.5" fill="#a78bfa"/>
+  <text class="val" x="138.0" y="991.3" text-anchor="middle">2.07</text>
+  <text class="xaxis" x="176.4" y="1051.0" text-anchor="middle">ship</text>
+  <rect x="165.4" y="987.3" width="22.0" height="50.7" rx="2.5" fill="#34d399"/>
+  <text class="val" x="176.4" y="983.3" text-anchor="middle">2.45</text>
+  <text class="xaxis" x="214.8" y="1051.0" text-anchor="middle">flecs</text>
+  <rect x="203.8" y="986.7" width="22.0" height="51.3" rx="2.5" fill="#60a5fa"/>
+  <text class="val" x="214.8" y="982.7" text-anchor="middle">2.48</text>
+  <rect class="panel" x="256.0" y="876.0" width="228.0" height="186.0" rx="8"/>
+  <text class="ptitle" x="266.0" y="895.0">parallel [parallel]</text>
+  <text class="pcfg" x="474.0" y="895.0" text-anchor="end">6 cfg</text>
+  <line class="grid" x1="282.0" y1="1017.3" x2="474.0" y2="1017.3"/>
+  <text class="yaxis" x="278.0" y="1020.3" text-anchor="end">1x</text>
+  <line class="grid" x1="282.0" y1="996.7" x2="474.0" y2="996.7"/>
+  <text class="yaxis" x="278.0" y="999.7" text-anchor="end">2x</text>
+  <line class="grid" x1="282.0" y1="955.3" x2="474.0" y2="955.3"/>
+  <text class="yaxis" x="278.0" y="958.3" text-anchor="end">4x</text>
+  <line class="grid" x1="282.0" y1="914.0" x2="474.0" y2="914.0"/>
+  <text class="yaxis" x="278.0" y="917.0" text-anchor="end">6x+</text>
+  <line class="base" x1="282.0" y1="1038.0" x2="474.0" y2="1038.0"/>
+  <text class="xaxis" x="301.2" y="1051.0" text-anchor="middle">nag</text>
+  <rect x="290.2" y="1012.8" width="22.0" height="25.2" rx="2.5" fill="#f59e0b" stroke="#fde68a" stroke-width="1"/>
+  <text class="val" x="301.2" y="1008.8" text-anchor="middle">1.22</text>
+  <text class="xaxis" x="339.6" y="1051.0" text-anchor="middle">hecs</text>
+  <rect class="missing-box" x="328.6" y="1020.0" width="22.0" height="18.0" rx="2"/>
+  <text class="missing-txt" x="339.6" y="1032.0" text-anchor="middle">—</text>
+  <text class="xaxis" x="378.0" y="1051.0" text-anchor="middle">bevy</text>
+  <rect x="367.0" y="1017.3" width="22.0" height="20.7" rx="2.5" fill="#a78bfa"/>
+  <text class="val-best" x="378.0" y="1013.3" text-anchor="middle">1.00</text>
+  <text class="xaxis" x="416.4" y="1051.0" text-anchor="middle">ship</text>
+  <rect x="405.4" y="1004.9" width="22.0" height="33.1" rx="2.5" fill="#34d399"/>
+  <text class="val" x="416.4" y="1000.9" text-anchor="middle">1.60</text>
+  <text class="xaxis" x="454.8" y="1051.0" text-anchor="middle">flecs</text>
+  <rect x="443.8" y="1011.4" width="22.0" height="26.6" rx="2.5" fill="#60a5fa"/>
+  <text class="val" x="454.8" y="1007.4" text-anchor="middle">1.29</text>
+  <rect class="panel" x="496.0" y="876.0" width="228.0" height="186.0" rx="8"/>
+  <text class="ptitle" x="506.0" y="895.0">parallel [block+parallel]</text>
+  <text class="pcfg" x="714.0" y="895.0" text-anchor="end">3 cfg</text>
+  <line class="grid" x1="522.0" y1="1017.3" x2="714.0" y2="1017.3"/>
+  <text class="yaxis" x="518.0" y="1020.3" text-anchor="end">1x</text>
+  <line class="grid" x1="522.0" y1="996.7" x2="714.0" y2="996.7"/>
+  <text class="yaxis" x="518.0" y="999.7" text-anchor="end">2x</text>
+  <line class="grid" x1="522.0" y1="955.3" x2="714.0" y2="955.3"/>
+  <text class="yaxis" x="518.0" y="958.3" text-anchor="end">4x</text>
+  <line class="grid" x1="522.0" y1="914.0" x2="714.0" y2="914.0"/>
+  <text class="yaxis" x="518.0" y="917.0" text-anchor="end">6x+</text>
+  <line class="base" x1="522.0" y1="1038.0" x2="714.0" y2="1038.0"/>
+  <text class="xaxis" x="541.2" y="1051.0" text-anchor="middle">nag</text>
+  <rect x="530.2" y="1012.1" width="22.0" height="25.9" rx="2.5" fill="#f59e0b" stroke="#fde68a" stroke-width="1"/>
+  <text class="val" x="541.2" y="1008.1" text-anchor="middle">1.25</text>
+  <text class="xaxis" x="579.6" y="1051.0" text-anchor="middle">hecs</text>
+  <rect class="missing-box" x="568.6" y="1020.0" width="22.0" height="18.0" rx="2"/>
+  <text class="missing-txt" x="579.6" y="1032.0" text-anchor="middle">—</text>
+  <text class="xaxis" x="618.0" y="1051.0" text-anchor="middle">bevy</text>
+  <rect class="missing-box" x="607.0" y="1020.0" width="22.0" height="18.0" rx="2"/>
+  <text class="missing-txt" x="618.0" y="1032.0" text-anchor="middle">—</text>
+  <text class="xaxis" x="656.4" y="1051.0" text-anchor="middle">ship</text>
+  <rect class="missing-box" x="645.4" y="1020.0" width="22.0" height="18.0" rx="2"/>
+  <text class="missing-txt" x="656.4" y="1032.0" text-anchor="middle">—</text>
+  <text class="xaxis" x="694.8" y="1051.0" text-anchor="middle">flecs</text>
+  <rect x="683.8" y="1017.3" width="22.0" height="20.7" rx="2.5" fill="#60a5fa"/>
+  <text class="val-best" x="694.8" y="1013.3" text-anchor="middle">1.00</text>
+  <rect class="panel" x="736.0" y="876.0" width="228.0" height="186.0" rx="8"/>
+  <text class="ptitle" x="746.0" y="895.0">parallel [types+parallel]</text>
+  <text class="pcfg" x="954.0" y="895.0" text-anchor="end">20 cfg</text>
+  <line class="grid" x1="762.0" y1="1017.3" x2="954.0" y2="1017.3"/>
+  <text class="yaxis" x="758.0" y="1020.3" text-anchor="end">1x</text>
+  <line class="grid" x1="762.0" y1="996.7" x2="954.0" y2="996.7"/>
+  <text class="yaxis" x="758.0" y="999.7" text-anchor="end">2x</text>
+  <line class="grid" x1="762.0" y1="955.3" x2="954.0" y2="955.3"/>
+  <text class="yaxis" x="758.0" y="958.3" text-anchor="end">4x</text>
+  <line class="grid" x1="762.0" y1="914.0" x2="954.0" y2="914.0"/>
+  <text class="yaxis" x="758.0" y="917.0" text-anchor="end">6x+</text>
+  <line class="base" x1="762.0" y1="1038.0" x2="954.0" y2="1038.0"/>
+  <text class="xaxis" x="781.2" y="1051.0" text-anchor="middle">nag</text>
+  <rect x="770.2" y="1017.3" width="22.0" height="20.7" rx="2.5" fill="#f59e0b" stroke="#fde68a" stroke-width="1"/>
+  <text class="val-best" x="781.2" y="1013.3" text-anchor="middle">1.00</text>
+  <text class="xaxis" x="819.6" y="1051.0" text-anchor="middle">hecs</text>
+  <rect class="missing-box" x="808.6" y="1020.0" width="22.0" height="18.0" rx="2"/>
+  <text class="missing-txt" x="819.6" y="1032.0" text-anchor="middle">—</text>
+  <text class="xaxis" x="858.0" y="1051.0" text-anchor="middle">bevy</text>
+  <rect x="847.0" y="961.6" width="22.0" height="76.4" rx="2.5" fill="#a78bfa"/>
+  <text class="val" x="858.0" y="957.6" text-anchor="middle">3.70</text>
+  <text class="xaxis" x="896.4" y="1051.0" text-anchor="middle">ship</text>
+  <rect x="885.4" y="1012.0" width="22.0" height="26.0" rx="2.5" fill="#34d399"/>
+  <text class="val" x="896.4" y="1008.0" text-anchor="middle">1.26</text>
+  <text class="xaxis" x="934.8" y="1051.0" text-anchor="middle">flecs</text>
+  <rect x="923.8" y="1009.3" width="22.0" height="28.7" rx="2.5" fill="#60a5fa"/>
+  <text class="val" x="934.8" y="1005.3" text-anchor="middle">1.39</text>
+  <rect class="panel" x="16.0" y="1074.0" width="228.0" height="186.0" rx="8"/>
+  <text class="ptitle" x="26.0" y="1093.0">lookup [base]</text>
+  <text class="pcfg" x="234.0" y="1093.0" text-anchor="end">6 cfg</text>
+  <line class="grid" x1="42.0" y1="1215.3" x2="234.0" y2="1215.3"/>
+  <text class="yaxis" x="38.0" y="1218.3" text-anchor="end">1x</text>
+  <line class="grid" x1="42.0" y1="1194.7" x2="234.0" y2="1194.7"/>
+  <text class="yaxis" x="38.0" y="1197.7" text-anchor="end">2x</text>
+  <line class="grid" x1="42.0" y1="1153.3" x2="234.0" y2="1153.3"/>
+  <text class="yaxis" x="38.0" y="1156.3" text-anchor="end">4x</text>
+  <line class="grid" x1="42.0" y1="1112.0" x2="234.0" y2="1112.0"/>
+  <text class="yaxis" x="38.0" y="1115.0" text-anchor="end">6x+</text>
+  <line class="base" x1="42.0" y1="1236.0" x2="234.0" y2="1236.0"/>
+  <text class="xaxis" x="61.2" y="1249.0" text-anchor="middle">nag</text>
+  <rect x="50.2" y="1215.3" width="22.0" height="20.7" rx="2.5" fill="#f59e0b" stroke="#fde68a" stroke-width="1"/>
+  <text class="val-best" x="61.2" y="1211.3" text-anchor="middle">1.00</text>
+  <text class="xaxis" x="99.6" y="1249.0" text-anchor="middle">hecs</text>
+  <rect x="88.6" y="1206.1" width="22.0" height="29.9" rx="2.5" fill="#f87171"/>
+  <text class="val" x="99.6" y="1202.1" text-anchor="middle">1.45</text>
+  <text class="xaxis" x="138.0" y="1249.0" text-anchor="middle">bevy</text>
+  <rect x="127.0" y="1215.0" width="22.0" height="21.0" rx="2.5" fill="#a78bfa"/>
+  <text class="val" x="138.0" y="1211.0" text-anchor="middle">1.02</text>
+  <text class="xaxis" x="176.4" y="1249.0" text-anchor="middle">ship</text>
+  <rect x="165.4" y="1176.6" width="22.0" height="59.4" rx="2.5" fill="#34d399"/>
+  <text class="val" x="176.4" y="1172.6" text-anchor="middle">2.87</text>
+  <text class="xaxis" x="214.8" y="1249.0" text-anchor="middle">flecs</text>
+  <rect x="203.8" y="1142.1" width="22.0" height="93.9" rx="2.5" fill="#60a5fa"/>
+  <text class="val" x="214.8" y="1138.1" text-anchor="middle">4.54</text>
+</svg>

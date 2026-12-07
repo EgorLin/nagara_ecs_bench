@@ -1,0 +1,241 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="980" height="504" viewBox="0 0 980 504" role="img" aria-label="Read — Absolute Latency &amp; Scaling (ns/entity, lower is better)">
+  <defs>
+    <style>
+      .bg { fill: #0d1117; }
+      .outer { fill: #161b22; stroke: #30363d; stroke-width: 1; }
+      .panel { fill: #0d1117; stroke: #30363d; stroke-width: 1; }
+      .title { font: 700 18px system-ui, -apple-system, Segoe UI, sans-serif; fill: #f0f6fc; }
+      .sub { font: 400 12px system-ui, -apple-system, Segoe UI, sans-serif; fill: #8b949e; }
+      .ptitle { font: 700 11.5px ui-monospace, SFMono-Regular, Menlo, monospace; fill: #e6edf3; }
+      .pcfg { font: 400 10px system-ui, -apple-system, Segoe UI, sans-serif; fill: #8b949e; }
+      .grid { stroke: #21262d; stroke-width: 0.9; stroke-dasharray: 2,2; }
+      .base { stroke: #30363d; stroke-width: 1.2; }
+      .yaxis { font: 500 9px ui-monospace, SFMono-Regular, Menlo, monospace; fill: #6e7681; }
+      .xaxis { font: 600 9.5px system-ui, -apple-system, Segoe UI, sans-serif; fill: #9ca3af; }
+      .val { font: 600 9px ui-monospace, SFMono-Regular, Menlo, monospace; fill: #c9d1d9; }
+      .val-best { font: 700 9px ui-monospace, SFMono-Regular, Menlo, monospace; fill: #f0f6fc; }
+      .missing-box { fill: #161b22; stroke: #30363d; stroke-width: 1; stroke-dasharray: 2.5,2.5; }
+      .missing-txt { font: 600 9px ui-monospace, SFMono-Regular, Menlo, monospace; fill: #6e7681; }
+      .legend { font: 600 11.5px system-ui, -apple-system, Segoe UI, sans-serif; fill: #e6edf3; }
+      .end-lbl { font: 600 9px ui-monospace, SFMono-Regular, Menlo, monospace; }
+    </style>
+  </defs>
+  <rect class="bg" width="980" height="504"/>
+  <rect class="outer" x="6" y="6" width="968" height="492" rx="10"/>
+  <text class="title" x="22" y="32">Read — Absolute Latency &amp; Scaling (ns/entity, lower is better)</text>
+  <text class="sub" x="22" y="50">Median ns/entity across 3 rounds (log scale auto-enabled when spread &gt;= 8x; hollow dot / &#x27;*&#x27; = instability; &#x27;—&#x27; = unsupported)</text>
+  <rect x="22" y="61" width="12" height="12" rx="3" fill="#f59e0b" stroke="#fde68a" stroke-width="1"/>
+  <text class="legend" x="39" y="71">nagara_ecs</text>
+  <rect x="146" y="61" width="12" height="12" rx="3" fill="#f87171"/>
+  <text class="legend" x="163" y="71">hecs</text>
+  <rect x="270" y="61" width="12" height="12" rx="3" fill="#a78bfa"/>
+  <text class="legend" x="287" y="71">bevy_ecs</text>
+  <rect x="394" y="61" width="12" height="12" rx="3" fill="#34d399"/>
+  <text class="legend" x="411" y="71">shipyard</text>
+  <rect x="518" y="61" width="12" height="12" rx="3" fill="#60a5fa"/>
+  <text class="legend" x="535" y="71">flecs</text>
+  <rect class="panel" x="16.0" y="84.0" width="308.0" height="196.0" rx="8"/>
+  <text class="ptitle" x="26.0" y="103.0">read_components (N=100k, C=2)</text>
+  <text class="pcfg" x="314.0" y="103.0" text-anchor="end">ns/entity</text>
+  <line class="grid" x1="60.0" y1="222.0" x2="312.0" y2="222.0"/>
+  <text class="yaxis" x="55.0" y="225.0" text-anchor="end">2.00</text>
+  <line class="grid" x1="60.0" y1="188.0" x2="312.0" y2="188.0"/>
+  <text class="yaxis" x="55.0" y="191.0" text-anchor="end">4.00</text>
+  <line class="grid" x1="60.0" y1="154.0" x2="312.0" y2="154.0"/>
+  <text class="yaxis" x="55.0" y="157.0" text-anchor="end">6.00</text>
+  <line class="grid" x1="60.0" y1="120.0" x2="312.0" y2="120.0"/>
+  <text class="yaxis" x="55.0" y="123.0" text-anchor="end">8.00</text>
+  <line class="base" x1="60.0" y1="256.0" x2="312.0" y2="256.0"/>
+  <text class="xaxis" x="85.2" y="269.0" text-anchor="middle">nag</text>
+  <rect x="71.1" y="230.8" width="28.2" height="25.2" rx="2.5" fill="#f59e0b" stroke="#fde68a" stroke-width="1"/>
+  <text class="val" x="85.2" y="226.8" text-anchor="middle">1.48</text>
+  <text class="xaxis" x="135.6" y="269.0" text-anchor="middle">hecs</text>
+  <rect x="121.5" y="229.1" width="28.2" height="26.9" rx="2.5" fill="#f87171"/>
+  <text class="val" x="135.6" y="225.1" text-anchor="middle">1.58</text>
+  <text class="xaxis" x="186.0" y="269.0" text-anchor="middle">bevy</text>
+  <rect x="171.9" y="233.7" width="28.2" height="22.3" rx="2.5" fill="#a78bfa"/>
+  <text class="val" x="186.0" y="229.7" text-anchor="middle">1.31</text>
+  <text class="xaxis" x="236.4" y="269.0" text-anchor="middle">ship</text>
+  <rect x="222.3" y="152.6" width="28.2" height="103.4" rx="2.5" fill="#34d399"/>
+  <text class="val" x="236.4" y="148.6" text-anchor="middle">6.08</text>
+  <text class="xaxis" x="286.8" y="269.0" text-anchor="middle">flecs</text>
+  <rect x="272.7" y="236.9" width="28.2" height="19.1" rx="2.5" fill="#60a5fa"/>
+  <text class="val-best" x="286.8" y="232.9" text-anchor="middle">1.12</text>
+  <rect class="panel" x="336.0" y="84.0" width="308.0" height="196.0" rx="8"/>
+  <text class="ptitle" x="346.0" y="103.0">read_components — N scaling, C=2</text>
+  <text class="pcfg" x="634.0" y="103.0" text-anchor="end">ns/entity</text>
+  <line class="grid" x1="380.0" y1="222.0" x2="598.0" y2="222.0"/>
+  <text class="yaxis" x="375.0" y="225.0" text-anchor="end">2.00</text>
+  <line class="grid" x1="380.0" y1="188.0" x2="598.0" y2="188.0"/>
+  <text class="yaxis" x="375.0" y="191.0" text-anchor="end">4.00</text>
+  <line class="grid" x1="380.0" y1="154.0" x2="598.0" y2="154.0"/>
+  <text class="yaxis" x="375.0" y="157.0" text-anchor="end">6.00</text>
+  <line class="grid" x1="380.0" y1="120.0" x2="598.0" y2="120.0"/>
+  <text class="yaxis" x="375.0" y="123.0" text-anchor="end">8.00</text>
+  <line class="base" x1="380.0" y1="256.0" x2="598.0" y2="256.0"/>
+  <text class="xaxis" x="380.0" y="269.0" text-anchor="middle">1k</text>
+  <text class="xaxis" x="489.0" y="269.0" text-anchor="middle">10k</text>
+  <text class="xaxis" x="598.0" y="269.0" text-anchor="middle">100k</text>
+  <polyline points="380.0,225.4 489.0,229.7 598.0,229.1" fill="none" stroke="#f87171" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="380.0" cy="225.4" r="3.2" fill="#f87171"/>
+  <circle cx="489.0" cy="229.7" r="3.2" fill="#f87171"/>
+  <circle cx="598.0" cy="229.1" r="3.2" fill="#f87171"/>
+  <polyline points="380.0,234.7 489.0,235.8 598.0,233.7" fill="none" stroke="#a78bfa" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="380.0" cy="234.7" r="3.2" fill="#a78bfa"/>
+  <circle cx="489.0" cy="235.8" r="3.2" fill="#a78bfa"/>
+  <circle cx="598.0" cy="233.7" r="3.2" fill="#a78bfa"/>
+  <polyline points="380.0,156.2 489.0,157.5 598.0,152.6" fill="none" stroke="#34d399" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="380.0" cy="156.2" r="3.2" fill="#34d399"/>
+  <circle cx="489.0" cy="157.5" r="3.2" fill="#34d399"/>
+  <circle cx="598.0" cy="152.6" r="3.2" fill="#34d399"/>
+  <polyline points="380.0,223.4 489.0,237.2 598.0,236.9" fill="none" stroke="#60a5fa" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="380.0" cy="223.4" r="3.2" fill="#60a5fa"/>
+  <circle cx="489.0" cy="237.2" r="3.2" fill="#60a5fa"/>
+  <circle cx="598.0" cy="236.9" r="3.2" fill="#60a5fa"/>
+  <polyline points="380.0,229.3 489.0,231.2 598.0,230.8" fill="none" stroke="#f59e0b" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="380.0" cy="229.3" r="3.8" fill="#f59e0b"/>
+  <circle cx="489.0" cy="231.2" r="3.8" fill="#f59e0b"/>
+  <circle cx="598.0" cy="230.8" r="3.8" fill="#f59e0b"/>
+  <text class="end-lbl" x="604.0" y="155.6" fill="#34d399">6.08</text>
+  <text class="end-lbl" x="604.0" y="226.0" fill="#f87171">1.58</text>
+  <text class="end-lbl" x="604.0" y="237.0" fill="#f59e0b">1.48</text>
+  <text class="end-lbl" x="604.0" y="248.0" fill="#a78bfa">1.31</text>
+  <text class="end-lbl" x="604.0" y="259.0" fill="#60a5fa">1.12</text>
+  <rect class="panel" x="656.0" y="84.0" width="308.0" height="196.0" rx="8"/>
+  <text class="ptitle" x="666.0" y="103.0">read_components — T scaling (N=100k)</text>
+  <text class="pcfg" x="954.0" y="103.0" text-anchor="end">log scale</text>
+  <line class="grid" x1="700.0" y1="256.0" x2="918.0" y2="256.0"/>
+  <text class="yaxis" x="695.0" y="259.0" text-anchor="end">0.100</text>
+  <line class="grid" x1="700.0" y1="223.6" x2="918.0" y2="223.6"/>
+  <text class="yaxis" x="695.0" y="226.6" text-anchor="end">0.300</text>
+  <line class="grid" x1="700.0" y1="188.0" x2="918.0" y2="188.0"/>
+  <text class="yaxis" x="695.0" y="191.0" text-anchor="end">1.00</text>
+  <line class="grid" x1="700.0" y1="155.6" x2="918.0" y2="155.6"/>
+  <text class="yaxis" x="695.0" y="158.6" text-anchor="end">3.00</text>
+  <line class="grid" x1="700.0" y1="120.0" x2="918.0" y2="120.0"/>
+  <text class="yaxis" x="695.0" y="123.0" text-anchor="end">10.0</text>
+  <line class="base" x1="700.0" y1="256.0" x2="918.0" y2="256.0"/>
+  <text class="xaxis" x="700.0" y="269.0" text-anchor="middle">1</text>
+  <text class="xaxis" x="754.5" y="269.0" text-anchor="middle">64</text>
+  <text class="xaxis" x="809.0" y="269.0" text-anchor="middle">256</text>
+  <text class="xaxis" x="863.5" y="269.0" text-anchor="middle">512</text>
+  <text class="xaxis" x="918.0" y="269.0" text-anchor="middle">1024</text>
+  <polyline points="700.0,174.5 754.5,190.6 809.0,181.4 863.5,167.5 918.0,158.1" fill="none" stroke="#f87171" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="700.0" cy="174.5" r="3.2" fill="#f87171"/>
+  <circle cx="754.5" cy="190.6" r="3.2" fill="#f87171"/>
+  <circle cx="809.0" cy="181.4" r="3.2" fill="#f87171"/>
+  <circle cx="863.5" cy="167.5" r="3.2" fill="#f87171"/>
+  <circle cx="918.0" cy="158.1" r="3.2" fill="#f87171"/>
+  <polyline points="700.0,180.0 754.5,178.6 809.0,170.2 863.5,161.3 918.0,146.7" fill="none" stroke="#a78bfa" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="700.0" cy="180.0" r="3.2" fill="#a78bfa"/>
+  <circle cx="754.5" cy="178.6" r="3.2" fill="#a78bfa"/>
+  <circle cx="809.0" cy="170.2" r="3.2" fill="#a78bfa"/>
+  <circle cx="863.5" cy="161.3" r="3.2" fill="#a78bfa"/>
+  <circle cx="918.0" cy="146.7" r="3.2" fill="#a78bfa"/>
+  <polyline points="700.0,134.7 754.5,140.1 809.0,138.6 863.5,138.1 918.0,137.9" fill="none" stroke="#34d399" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="700.0" cy="134.7" r="3.2" fill="#34d399"/>
+  <circle cx="754.5" cy="140.1" r="3.2" fill="#34d399"/>
+  <circle cx="809.0" cy="138.6" r="3.2" fill="#34d399"/>
+  <circle cx="863.5" cy="138.1" r="3.2" fill="#34d399"/>
+  <circle cx="918.0" cy="137.9" r="3.2" fill="#34d399"/>
+  <polyline points="700.0,184.6 754.5,202.8 809.0,184.3 863.5,177.7 918.0,167.2" fill="none" stroke="#60a5fa" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="700.0" cy="184.6" r="3.2" fill="#60a5fa"/>
+  <circle cx="754.5" cy="202.8" r="3.2" fill="#60a5fa"/>
+  <circle cx="809.0" cy="184.3" r="3.2" fill="#60a5fa"/>
+  <circle cx="863.5" cy="177.7" r="3.2" fill="#60a5fa"/>
+  <circle cx="918.0" cy="167.2" r="3.2" fill="#60a5fa"/>
+  <polyline points="700.0,176.3 754.5,156.7 809.0,155.6 863.5,155.7 918.0,156.0" fill="none" stroke="#f59e0b" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="700.0" cy="176.3" r="3.8" fill="#f59e0b"/>
+  <circle cx="754.5" cy="156.7" r="3.8" fill="#f59e0b"/>
+  <circle cx="809.0" cy="155.6" r="3.8" fill="#f59e0b"/>
+  <circle cx="863.5" cy="155.7" r="3.8" fill="#f59e0b"/>
+  <circle cx="918.0" cy="156.0" r="3.8" fill="#f59e0b"/>
+  <text class="end-lbl" x="924.0" y="140.9" fill="#34d399">5.45</text>
+  <text class="end-lbl" x="924.0" y="151.9" fill="#a78bfa">4.05</text>
+  <text class="end-lbl" x="924.0" y="162.9" fill="#f59e0b">2.96</text>
+  <text class="end-lbl" x="924.0" y="173.9" fill="#f87171">2.75</text>
+  <text class="end-lbl" x="924.0" y="184.9" fill="#60a5fa">2.02</text>
+  <rect class="panel" x="16.0" y="292.0" width="308.0" height="196.0" rx="8"/>
+  <text class="ptitle" x="26.0" y="311.0">read_components_block (N=100k)</text>
+  <text class="pcfg" x="314.0" y="311.0" text-anchor="end">ns/entity</text>
+  <line class="grid" x1="60.0" y1="430.0" x2="312.0" y2="430.0"/>
+  <text class="yaxis" x="55.0" y="433.0" text-anchor="end">0.375</text>
+  <line class="grid" x1="60.0" y1="396.0" x2="312.0" y2="396.0"/>
+  <text class="yaxis" x="55.0" y="399.0" text-anchor="end">0.750</text>
+  <line class="grid" x1="60.0" y1="362.0" x2="312.0" y2="362.0"/>
+  <text class="yaxis" x="55.0" y="365.0" text-anchor="end">1.12</text>
+  <line class="grid" x1="60.0" y1="328.0" x2="312.0" y2="328.0"/>
+  <text class="yaxis" x="55.0" y="331.0" text-anchor="end">1.50</text>
+  <line class="base" x1="60.0" y1="464.0" x2="312.0" y2="464.0"/>
+  <text class="xaxis" x="85.2" y="477.0" text-anchor="middle">nag</text>
+  <rect x="71.1" y="360.3" width="28.2" height="103.7" rx="2.5" fill="#f59e0b" stroke="#fde68a" stroke-width="1"/>
+  <text class="val" x="85.2" y="356.3" text-anchor="middle">1.14</text>
+  <text class="xaxis" x="135.6" y="477.0" text-anchor="middle">hecs</text>
+  <rect class="missing-box" x="121.5" y="446.0" width="28.2" height="18.0" rx="2"/>
+  <text class="missing-txt" x="135.6" y="458.0" text-anchor="middle">—</text>
+  <text class="xaxis" x="186.0" y="477.0" text-anchor="middle">bevy</text>
+  <rect class="missing-box" x="171.9" y="446.0" width="28.2" height="18.0" rx="2"/>
+  <text class="missing-txt" x="186.0" y="458.0" text-anchor="middle">—</text>
+  <text class="xaxis" x="236.4" y="477.0" text-anchor="middle">ship</text>
+  <rect class="missing-box" x="222.3" y="446.0" width="28.2" height="18.0" rx="2"/>
+  <text class="missing-txt" x="236.4" y="458.0" text-anchor="middle">—</text>
+  <text class="xaxis" x="286.8" y="477.0" text-anchor="middle">flecs</text>
+  <rect x="272.7" y="362.0" width="28.2" height="102.0" rx="2.5" fill="#60a5fa"/>
+  <text class="val-best" x="286.8" y="358.0" text-anchor="middle">1.12</text>
+  <rect class="panel" x="336.0" y="292.0" width="308.0" height="196.0" rx="8"/>
+  <text class="ptitle" x="346.0" y="311.0">read_components_block — N scaling</text>
+  <text class="pcfg" x="634.0" y="311.0" text-anchor="end">ns/entity</text>
+  <line class="grid" x1="380.0" y1="430.0" x2="598.0" y2="430.0"/>
+  <text class="yaxis" x="375.0" y="433.0" text-anchor="end">0.625</text>
+  <line class="grid" x1="380.0" y1="396.0" x2="598.0" y2="396.0"/>
+  <text class="yaxis" x="375.0" y="399.0" text-anchor="end">1.25</text>
+  <line class="grid" x1="380.0" y1="362.0" x2="598.0" y2="362.0"/>
+  <text class="yaxis" x="375.0" y="365.0" text-anchor="end">1.88</text>
+  <line class="grid" x1="380.0" y1="328.0" x2="598.0" y2="328.0"/>
+  <text class="yaxis" x="375.0" y="331.0" text-anchor="end">2.50</text>
+  <line class="base" x1="380.0" y1="464.0" x2="598.0" y2="464.0"/>
+  <text class="xaxis" x="380.0" y="477.0" text-anchor="middle">1k</text>
+  <text class="xaxis" x="489.0" y="477.0" text-anchor="middle">10k</text>
+  <text class="xaxis" x="598.0" y="477.0" text-anchor="middle">100k</text>
+  <polyline points="380.0,357.3 489.0,403.9 598.0,402.8" fill="none" stroke="#60a5fa" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="380.0" cy="357.3" r="3.2" fill="#60a5fa"/>
+  <circle cx="489.0" cy="403.9" r="3.2" fill="#60a5fa"/>
+  <circle cx="598.0" cy="402.8" r="3.2" fill="#60a5fa"/>
+  <polyline points="380.0,398.8 489.0,402.6 598.0,401.8" fill="none" stroke="#f59e0b" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="380.0" cy="398.8" r="3.8" fill="#f59e0b"/>
+  <circle cx="489.0" cy="402.6" r="3.8" fill="#f59e0b"/>
+  <circle cx="598.0" cy="401.8" r="3.8" fill="#f59e0b"/>
+  <text class="end-lbl" x="604.0" y="404.8" fill="#f59e0b">1.14</text>
+  <text class="end-lbl" x="604.0" y="415.8" fill="#60a5fa">1.12</text>
+  <rect class="panel" x="656.0" y="292.0" width="308.0" height="196.0" rx="8"/>
+  <text class="ptitle" x="666.0" y="311.0">read_components_block — T scaling (N=100k)</text>
+  <text class="pcfg" x="954.0" y="311.0" text-anchor="end">ns/entity</text>
+  <line class="grid" x1="700.0" y1="430.0" x2="918.0" y2="430.0"/>
+  <text class="yaxis" x="695.0" y="433.0" text-anchor="end">0.625</text>
+  <line class="grid" x1="700.0" y1="396.0" x2="918.0" y2="396.0"/>
+  <text class="yaxis" x="695.0" y="399.0" text-anchor="end">1.25</text>
+  <line class="grid" x1="700.0" y1="362.0" x2="918.0" y2="362.0"/>
+  <text class="yaxis" x="695.0" y="365.0" text-anchor="end">1.88</text>
+  <line class="grid" x1="700.0" y1="328.0" x2="918.0" y2="328.0"/>
+  <text class="yaxis" x="695.0" y="331.0" text-anchor="end">2.50</text>
+  <line class="base" x1="700.0" y1="464.0" x2="918.0" y2="464.0"/>
+  <text class="xaxis" x="700.0" y="477.0" text-anchor="middle">1</text>
+  <text class="xaxis" x="754.5" y="477.0" text-anchor="middle">64</text>
+  <text class="xaxis" x="809.0" y="477.0" text-anchor="middle">256</text>
+  <text class="xaxis" x="863.5" y="477.0" text-anchor="middle">512</text>
+  <text class="xaxis" x="918.0" y="477.0" text-anchor="middle">1024</text>
+  <polyline points="700.0,402.8 754.5,427.1 809.0,406.4 863.5,387.3 918.0,350.4" fill="none" stroke="#60a5fa" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="700.0" cy="402.8" r="3.2" fill="#60a5fa"/>
+  <circle cx="754.5" cy="427.1" r="3.2" fill="#60a5fa"/>
+  <circle cx="809.0" cy="406.4" r="3.2" fill="#60a5fa"/>
+  <circle cx="863.5" cy="387.3" r="3.2" fill="#60a5fa"/>
+  <circle cx="918.0" cy="350.4" r="3.2" fill="#60a5fa"/>
+  <polyline points="700.0,401.8 754.5,378.1 809.0,353.9 863.5,354.1 918.0,357.6" fill="none" stroke="#f59e0b" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="700.0" cy="401.8" r="3.8" fill="#f59e0b"/>
+  <circle cx="754.5" cy="378.1" r="3.8" fill="#f59e0b"/>
+  <circle cx="809.0" cy="353.9" r="3.8" fill="#f59e0b"/>
+  <circle cx="863.5" cy="354.1" r="3.8" fill="#f59e0b"/>
+  <circle cx="918.0" cy="357.6" r="3.8" fill="#f59e0b"/>
+  <text class="end-lbl" x="924.0" y="353.4" fill="#60a5fa">2.09</text>
+  <text class="end-lbl" x="924.0" y="364.4" fill="#f59e0b">1.96</text>
+</svg>

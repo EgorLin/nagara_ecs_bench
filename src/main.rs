@@ -93,7 +93,7 @@ fn print_help() {
         "nagara_ecs_bench — cross-framework Rust ECS benchmark suite\n\
          \n\
          --manifest <path>       matrix manifest (default matrix.toml)\n\
-         --family <family>       creation | mutation | iteration | write | parallel | lookup\n\
+         --family <family>       creation | mutation | despawn | read | write | query | tracking | structural_iter | parallel | lookup\n\
          --workload <name>       one workload from the selected family\n\
          --entities <n>          entities per cell (default 100000)\n\
          --components <list>     comma-separated component arities, e.g. 1,2,4,8\n\
@@ -111,7 +111,7 @@ fn print_help() {
          \n\
          Examples:\n\
            nagara_ecs_bench --family mutation\n\
-           nagara_ecs_bench --family iteration --workload read_components --components 2 --types 64\n\
+           nagara_ecs_bench --family read --workload read_components --components 2 --types 64\n\
            nagara_ecs_bench --family write --workload write_components --protocol probe\n"
     );
 }

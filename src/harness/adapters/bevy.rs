@@ -52,7 +52,10 @@ pub(super) mod bevy_arm {
             &'static B7,
         )>),
         ReadFiltered(QueryState<(&'static B0, &'static B1), Without<B2>>),
+        ReadOptional(QueryState<(&'static B0, Option<&'static B1>)>),
         ReadChanged(QueryState<(&'static B0, &'static B1), Changed<B0>>),
+        DespawnFiltered(QueryState<Entity, With<B2>>),
+        IterDespawn(QueryState<(Entity, &'static mut B0, &'static B1)>),
         Unused(QueryState<&'static B0, With<B7>>),
         Multi(Box<MultiPrepared>),
     }
@@ -107,8 +110,17 @@ pub(super) mod bevy_arm {
             K::ReadFiltered => {
                 Prepared::ReadFiltered(world.query_filtered::<(&'static B0, &'static B1), Without<B2>>())
             }
+            K::ReadOptional => {
+                Prepared::ReadOptional(world.query::<(&'static B0, Option<&'static B1>)>())
+            }
             K::ReadChanged => {
                 Prepared::ReadChanged(world.query_filtered::<(&'static B0, &'static B1), Changed<B0>>())
+            }
+            K::DespawnFiltered50Pct => {
+                Prepared::DespawnFiltered(world.query_filtered::<Entity, With<B2>>())
+            }
+            K::IterDespawn10Pct => {
+                Prepared::IterDespawn(world.query::<(Entity, &'static mut B0, &'static B1)>())
             }
             K::UnusedQuery => {
                 Prepared::Unused(world.query_filtered::<&'static B0, With<B7>>())
@@ -180,11 +192,17 @@ pub(super) mod bevy_arm {
                 }
             } else if spec.builds_entities() {
                 for i in 0..spec.entities {
-                    let e = if spec.kind == K::ReadFiltered {
+                    let e = if matches!(spec.kind, K::ReadFiltered | K::DespawnFiltered50Pct) {
                         if filtered_has_decoy(i) {
                             world.spawn((B0(value(i, 0)), B1(value(i, 1)), B2(value(i, 2)))).id()
                         } else {
                             world.spawn((B0(value(i, 0)), B1(value(i, 1)))).id()
+                        }
+                    } else if spec.kind == K::ReadOptional {
+                        if optional_has_c1(i) {
+                            world.spawn((B0(value(i, 0)), B1(value(i, 1)))).id()
+                        } else {
+                            world.spawn((B0(value(i, 0)),)).id()
                         }
                     } else {
                         spawn_fixture(
@@ -226,22 +244,27 @@ pub(super) mod bevy_arm {
 
         fn supports(spec: &FixtureSpec) -> bool {
             match spec.kind {
-                K::SpawnEmpty => true,
+                K::SpawnEmpty | K::SpawnMixed => true,
                 K::SpawnBundle
                 | K::SpawnBatch
                 | K::AddComponents
                 | K::RemoveComponents
                 | K::AddRemoveC2
                 | K::DespawnAllEntities => spec.components <= 8,
+                K::DespawnFiltered50Pct => spec.components == 3,
                 K::ReadComponents => spec.components <= 8,
                 K::WriteComponents => spec.components <= 8,
                 K::ParWriteComponents | K::ParWriteHeavy | K::ParReadHeavy => spec.components == 2,
-                K::ReadFragmented | K::ReadFiltered | K::ReadChanged => spec.components == 2,
+                K::ReadFragmented
+                | K::ReadFiltered
+                | K::ReadOptional
+                | K::ReadChanged
+                | K::IterDespawn10Pct => spec.components == 2,
                 K::ReadComponentsBlock
                 | K::ReadFragmentedBlock
                 | K::WriteComponentsBlock
                 | K::ParWriteHeavyBlock => false,
-                K::UnusedQuery | K::MultiQuery | K::RandomEntityGet => true,
+                K::UnusedQuery | K::MultiQuery | K::RandomEntityGet | K::RandomEntityWrite => true,
             }
         }
 
@@ -258,6 +281,32 @@ pub(super) mod bevy_arm {
                 K::SpawnBundle => {
                     for i in 0..n {
                         black_box(spawn_dense(&mut fx.world, i, components));
+                    }
+                    n as u64
+                }
+                K::SpawnMixed => {
+                    for i in 0..n {
+                        let e = match i % 4 {
+                            0 => fx.world.spawn((B0(value(i, 0)), B1(value(i, 1)))).id(),
+                            1 => fx
+                                .world
+                                .spawn((B0(value(i, 0)), B1(value(i, 1)), B2(value(i, 2))))
+                                .id(),
+                            2 => fx
+                                .world
+                                .spawn((B0(value(i, 0)), B2(value(i, 2)), B3(value(i, 3))))
+                                .id(),
+                            _ => fx
+                                .world
+                                .spawn((
+                                    B0(value(i, 0)),
+                                    B1(value(i, 1)),
+                                    B2(value(i, 2)),
+                                    B3(value(i, 3)),
+                                ))
+                                .id(),
+                        };
+                        black_box(e);
                     }
                     n as u64
                 }
@@ -461,6 +510,18 @@ pub(super) mod bevy_arm {
                     black_box(sum);
                     count
                 }
+                K::ReadOptional => {
+                    let mut sum = 0.0f64;
+                    let mut count = 0u64;
+                    if let Prepared::ReadOptional(q) = &mut fx.prepared {
+                        for (a, b) in q.iter(&fx.world) {
+                            sum += a.0[0] as f64 + b.map_or(0.0, |b| b.0[0] as f64);
+                            count += 1;
+                        }
+                    }
+                    black_box(sum);
+                    count
+                }
                 K::ReadChanged => {
                     let mut sum = 0.0f64;
                     let mut count = 0u64;
@@ -514,12 +575,55 @@ pub(super) mod bevy_arm {
                     black_box(sum);
                     hits
                 }
+                K::RandomEntityWrite => {
+                    let mut hits = 0u64;
+                    for i in &fx.order {
+                        let e = fx.entities[*i];
+                        if let Some(mut p) = fx.world.get_mut::<B0>(e) {
+                            p.0[0] += 1.0;
+                            hits += 1;
+                        }
+                    }
+                    hits
+                }
                 K::DespawnAllEntities => {
                     for i in 0..fx.entities.len() {
                         let e = fx.entities[i];
                         let _ = fx.world.despawn(e);
                     }
                     n as u64
+                }
+                K::DespawnFiltered50Pct => {
+                    let ids: Vec<Entity> = if let Prepared::DespawnFiltered(q) = &mut fx.prepared {
+                        q.iter(&fx.world).collect()
+                    } else {
+                        Vec::new()
+                    };
+                    let mut despawned = 0u64;
+                    for e in ids {
+                        if fx.world.despawn(e) {
+                            despawned += 1;
+                        }
+                    }
+                    despawned
+                }
+                K::IterDespawn10Pct => {
+                    let mut to_despawn = Vec::new();
+                    let mut count = 0u64;
+                    if let Prepared::IterDespawn(q) = &mut fx.prepared {
+                        for (e, mut a, b) in q.iter_mut(&mut fx.world) {
+                            if iter_despawn_hit(a.0[0] as usize) {
+                                to_despawn.push(e);
+                            } else {
+                                a.0[0] += b.0[0];
+                            }
+                            count += 1;
+                        }
+                    }
+                    for e in to_despawn {
+                        let _ = fx.world.despawn(e);
+                    }
+                    count
                 }
                 _ => unreachable!("unsupported bevy workload"),
             }
@@ -569,6 +673,18 @@ pub(super) mod bevy_arm {
                         fx.world.get_entity(entity).is_ok()
                     })
                 }
+                K::DespawnFiltered50Pct => check_partial_despawn(
+                    "despawn_filtered_50pct",
+                    &fx.entities,
+                    filtered_has_decoy,
+                    |entity| fx.world.get_entity(entity).is_ok(),
+                ),
+                K::IterDespawn10Pct => check_partial_despawn(
+                    "iter_despawn_10pct",
+                    &fx.entities,
+                    iter_despawn_hit,
+                    |entity| fx.world.get_entity(entity).is_ok(),
+                ),
                 _ => Ok(()),
             }
         }

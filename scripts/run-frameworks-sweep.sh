@@ -6,7 +6,7 @@ set -euo pipefail
 bin=./target/release/nagara_ecs_bench
 manifest="${MANIFEST:-matrix.toml}"
 entities=(1000 10000 100000)
-families=(creation mutation iteration write lookup)
+families=(creation mutation despawn read write query tracking structural_iter lookup)
 types=64,256,512,1024
 
 if [[ -z "${PARALLEL_CORES:-}" ]]; then
@@ -25,9 +25,9 @@ if [[ -z "${PARALLEL_CORES:-}" ]]; then
 fi
 single_core_type_lanes=(
   creation/spawn_bundle
-  mutation/despawn_all_entities
-  iteration/read_components
-  iteration/read_components_block
+  despawn/despawn_all_entities
+  read/read_components
+  read/read_components_block
   write/write_components
   write/write_components_block
 )

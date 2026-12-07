@@ -1,5 +1,109 @@
 use super::common::*;
 
+pub(in crate::harness::adapters) fn install_flecs_allocator() {
+    static INIT: std::sync::Once = std::sync::Once::new();
+    INIT.call_once(|| {
+        use std::alloc::{GlobalAlloc, Layout as AllocLayout, System};
+        use std::ffi::{CStr, c_char, c_void};
+
+        const HEADER: usize = 16;
+        const ALIGN: usize = 16;
+
+        #[inline]
+        unsafe fn layout_for(req: usize) -> AllocLayout {
+            unsafe { AllocLayout::from_size_align_unchecked(HEADER + req.max(1), ALIGN) }
+        }
+
+        unsafe extern "C-unwind" fn flecs_malloc(size: flecs_ecs::sys::ecs_size_t) -> *mut c_void {
+            let req = size.max(0) as usize;
+            let layout = unsafe { layout_for(req) };
+            let base = unsafe { System.alloc(layout) };
+            if base.is_null() {
+                return std::ptr::null_mut();
+            }
+            unsafe {
+                *(base as *mut usize) = req;
+                crate::harness::alloc::record_alloc(req);
+                base.add(HEADER) as *mut c_void
+            }
+        }
+
+        unsafe extern "C-unwind" fn flecs_calloc(size: flecs_ecs::sys::ecs_size_t) -> *mut c_void {
+            let req = size.max(0) as usize;
+            let layout = unsafe { layout_for(req) };
+            let base = unsafe { System.alloc_zeroed(layout) };
+            if base.is_null() {
+                return std::ptr::null_mut();
+            }
+            unsafe {
+                *(base as *mut usize) = req;
+                crate::harness::alloc::record_alloc(req);
+                base.add(HEADER) as *mut c_void
+            }
+        }
+
+        unsafe extern "C-unwind" fn flecs_free(ptr: *mut c_void) {
+            if ptr.is_null() {
+                return;
+            }
+            unsafe {
+                let base = (ptr as *mut u8).sub(HEADER);
+                let old = *(base as *const usize);
+                System.dealloc(base, layout_for(old));
+                crate::harness::alloc::record_dealloc(old);
+            }
+        }
+
+        unsafe extern "C-unwind" fn flecs_realloc(
+            ptr: *mut c_void,
+            size: flecs_ecs::sys::ecs_size_t,
+        ) -> *mut c_void {
+            if ptr.is_null() {
+                return unsafe { flecs_malloc(size) };
+            }
+            if size <= 0 {
+                unsafe { flecs_free(ptr) };
+                return std::ptr::null_mut();
+            }
+            let new_req = size as usize;
+            unsafe {
+                let base = (ptr as *mut u8).sub(HEADER);
+                let old = *(base as *const usize);
+                let new_base = System.realloc(base, layout_for(old), HEADER + new_req.max(1));
+                if new_base.is_null() {
+                    return std::ptr::null_mut();
+                }
+                *(new_base as *mut usize) = new_req;
+                crate::harness::alloc::record_realloc(old, new_req);
+                new_base.add(HEADER) as *mut c_void
+            }
+        }
+
+        unsafe extern "C-unwind" fn flecs_strdup(s: *const c_char) -> *mut c_char {
+            if s.is_null() {
+                return std::ptr::null_mut();
+            }
+            unsafe {
+                let bytes = CStr::from_ptr(s).to_bytes_with_nul();
+                let dst = flecs_malloc(bytes.len() as flecs_ecs::sys::ecs_size_t) as *mut u8;
+                if !dst.is_null() {
+                    std::ptr::copy_nonoverlapping(bytes.as_ptr(), dst, bytes.len());
+                }
+                dst as *mut c_char
+            }
+        }
+
+        let _ = flecs_ecs::core::ecs_os_api::try_add_init_hook(Box::new(|api| {
+            api.malloc_ = Some(flecs_malloc);
+            api.calloc_ = Some(flecs_calloc);
+            api.realloc_ = Some(flecs_realloc);
+            api.free_ = Some(flecs_free);
+            api.strdup_ = Some(flecs_strdup);
+        }));
+        flecs_ecs::core::ecs_os_api::ensure_initialized();
+    });
+}
+
 pub(super) mod flecs_arm {
     use super::*;
     use flecs_ecs::prelude::*;
@@ -57,6 +161,8 @@ pub(super) mod flecs_arm {
         Write4(Write4),
         Write8(Write8),
         ReadFiltered(Read2),
+        ReadOptional(Query<(&'static F0, Option<&'static F1>)>),
+        DespawnFiltered(Query<&'static F2>),
         Unused(Read1),
         Multi(Box<MultiPrepared>),
         ParRead(std::sync::Arc<(std::sync::Mutex<f64>, std::sync::atomic::AtomicU64)>),
@@ -141,8 +247,14 @@ pub(super) mod flecs_arm {
                 )>(world)),
                 _ => Prepared::None,
             },
-            K::WriteComponentsBlock => {
+            K::WriteComponentsBlock | K::IterDespawn10Pct => {
                 Prepared::Write2(cached::<(&'static mut F0, &'static F1)>(world))
+            }
+            K::ReadOptional => {
+                Prepared::ReadOptional(cached::<(&'static F0, Option<&'static F1>)>(world))
+            }
+            K::DespawnFiltered50Pct => {
+                Prepared::DespawnFiltered(cached::<&'static F2>(world))
             }
             K::UnusedQuery => Prepared::Unused(
                 world
@@ -165,6 +277,7 @@ pub(super) mod flecs_arm {
         const NAME: &'static str = "flecs";
 
         fn setup(spec: &FixtureSpec) -> Fixture {
+            install_flecs_allocator();
             let world = World::new();
             let mut entities = Vec::with_capacity(spec.entities);
             if spec.entities_only() {
@@ -173,10 +286,17 @@ pub(super) mod flecs_arm {
                 }
             } else if spec.builds_entities() {
                 for i in 0..spec.entities {
-                    let e = if spec.kind == K::ReadFiltered {
+                    let e = if matches!(spec.kind, K::ReadFiltered | K::DespawnFiltered50Pct) {
                         let ent = world.entity().set(F0(value(i, 0))).set(F1(value(i, 1)));
                         if filtered_has_decoy(i) {
                             ent.set(F2(value(i, 2))).id()
+                        } else {
+                            ent.id()
+                        }
+                    } else if spec.kind == K::ReadOptional {
+                        let ent = world.entity().set(F0(value(i, 0)));
+                        if optional_has_c1(i) {
+                            ent.set(F1(value(i, 1))).id()
                         } else {
                             ent.id()
                         }
@@ -271,16 +391,19 @@ pub(super) mod flecs_arm {
 
         fn supports(spec: &FixtureSpec) -> bool {
             match spec.kind {
-                K::SpawnEmpty => true,
+                K::SpawnEmpty | K::SpawnMixed => true,
                 K::SpawnBundle
                 | K::SpawnBatch
                 | K::AddComponents
                 | K::RemoveComponents
                 | K::AddRemoveC2
                 | K::DespawnAllEntities => spec.components <= 8,
+                K::DespawnFiltered50Pct => spec.components == 3,
                 K::ReadComponents => matches!(spec.components, 1 | 2 | 4 | 8),
                 K::WriteComponents => matches!(spec.components, 2 | 4 | 8),
-                K::ReadFragmented | K::ReadFiltered => spec.components == 2,
+                K::ReadFragmented | K::ReadFiltered | K::ReadOptional | K::IterDespawn10Pct => {
+                    spec.components == 2
+                }
                 K::ReadComponentsBlock => matches!(spec.components, 1 | 2),
                 K::ReadFragmentedBlock
                 | K::WriteComponentsBlock
@@ -288,7 +411,7 @@ pub(super) mod flecs_arm {
                 | K::ParWriteHeavy
                 | K::ParWriteHeavyBlock
                 | K::ParReadHeavy => spec.components == 2,
-                K::UnusedQuery | K::MultiQuery | K::RandomEntityGet => true,
+                K::UnusedQuery | K::MultiQuery | K::RandomEntityGet | K::RandomEntityWrite => true,
                 _ => false,
             }
         }
@@ -306,6 +429,37 @@ pub(super) mod flecs_arm {
                 K::SpawnBundle => {
                     for i in 0..n {
                         black_box(spawn_dense(&fx.world, i, components));
+                    }
+                    n as u64
+                }
+                K::SpawnMixed => {
+                    for i in 0..n {
+                        let e = match i % 4 {
+                            0 => fx.world.entity().set(F0(value(i, 0))).set(F1(value(i, 1))).id(),
+                            1 => fx
+                                .world
+                                .entity()
+                                .set(F0(value(i, 0)))
+                                .set(F1(value(i, 1)))
+                                .set(F2(value(i, 2)))
+                                .id(),
+                            2 => fx
+                                .world
+                                .entity()
+                                .set(F0(value(i, 0)))
+                                .set(F2(value(i, 2)))
+                                .set(F3(value(i, 3)))
+                                .id(),
+                            _ => fx
+                                .world
+                                .entity()
+                                .set(F0(value(i, 0)))
+                                .set(F1(value(i, 1)))
+                                .set(F2(value(i, 2)))
+                                .set(F3(value(i, 3)))
+                                .id(),
+                        };
+                        black_box(e);
                     }
                     n as u64
                 }
@@ -469,6 +623,18 @@ pub(super) mod flecs_arm {
                     black_box(sum);
                     count
                 }
+                K::ReadOptional => {
+                    let mut sum = 0.0f64;
+                    let mut count = 0u64;
+                    if let Prepared::ReadOptional(q) = &fx.prepared {
+                        q.each(|(a, b)| {
+                            sum += a.0[0] as f64 + b.map_or(0.0, |b| b.0[0] as f64);
+                            count += 1;
+                        });
+                    }
+                    black_box(sum);
+                    count
+                }
                 K::WriteComponents => {
                     let mut count = 0u64;
                     match (&fx.prepared, components) {
@@ -553,12 +719,51 @@ pub(super) mod flecs_arm {
                     black_box(sum);
                     hits
                 }
+                K::RandomEntityWrite => {
+                    let mut hits = 0u64;
+                    for i in &fx.order {
+                        let e = fx.entities[*i];
+                        fx.world.entity_from_id(e).get::<&mut F0>(|p| {
+                            p.0[0] += 1.0;
+                            hits += 1;
+                        });
+                    }
+                    hits
+                }
                 K::DespawnAllEntities => {
                     for i in 0..fx.entities.len() {
                         let e = fx.entities[i];
                         fx.world.entity_from_id(e).destruct();
                     }
                     n as u64
+                }
+                K::DespawnFiltered50Pct => {
+                    let mut despawned = 0u64;
+                    if let Prepared::DespawnFiltered(q) = &fx.prepared {
+                        fx.world.defer(|| {
+                            q.each_entity(|e, _| {
+                                e.destruct();
+                                despawned += 1;
+                            });
+                        });
+                    }
+                    despawned
+                }
+                K::IterDespawn10Pct => {
+                    let mut count = 0u64;
+                    if let Prepared::Write2(q) = &fx.prepared {
+                        fx.world.defer(|| {
+                            q.each_entity(|e, (a, b)| {
+                                if iter_despawn_hit(a.0[0] as usize) {
+                                    e.destruct();
+                                } else {
+                                    a.0[0] += b.0[0];
+                                }
+                                count += 1;
+                            });
+                        });
+                    }
+                    count
                 }
                 _ => unreachable!("unsupported flecs workload"),
             }
@@ -581,6 +786,18 @@ pub(super) mod flecs_arm {
                 K::DespawnAllEntities => {
                     check_despawned(&fx.entities, |entity| fx.world.is_alive(entity))
                 }
+                K::DespawnFiltered50Pct => check_partial_despawn(
+                    "despawn_filtered_50pct",
+                    &fx.entities,
+                    filtered_has_decoy,
+                    |entity| fx.world.is_alive(entity),
+                ),
+                K::IterDespawn10Pct => check_partial_despawn(
+                    "iter_despawn_10pct",
+                    &fx.entities,
+                    iter_despawn_hit,
+                    |entity| fx.world.is_alive(entity),
+                ),
                 _ => Ok(()),
             }
         }
@@ -819,9 +1036,10 @@ pub(super) mod type_flecs {
     impl TypeBackend for B {
         type Fixture = Fixture;
         const NAME: &'static str = "flecs";
-        const ALLOCS_OBSERVABLE: bool = false;
+        const ALLOCS_OBSERVABLE: bool = true;
 
         fn empty(_n: usize, types: usize, op: TypeOp) -> Fixture {
+            super::install_flecs_allocator();
             let world = World::new();
             let read = world
                 .query::<(&'static Ty0, &'static Ty1)>()

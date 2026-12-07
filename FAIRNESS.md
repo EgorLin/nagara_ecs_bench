@@ -32,7 +32,7 @@ Each workload uses the framework's documented, idiomatic public API with identic
 
 - **`spawn_batch` return type:** `hecs::World::spawn_batch`, `bevy_ecs::World::spawn_batch`, and `shipyard::World::bulk_add_entity` return lazy iterators consumed via `.count()`, whereas `nagara_ecs::World::spawn_batch` returns `Vec<Entity>`. Both are measured using their idiomatic APIs and documented in [`matrix.toml`](matrix.toml).
 - **Pre-sizing:** `nagara_ecs` configures fixed `WorldConfig::entity_capacity` (a hard slot ceiling) at build time, whereas archetype/sparse-set comparators allocate dynamically on demand.
-- **C allocator visibility (`flecs_ecs`):** `flecs_ecs` delegates to bundled C `flecs` (`malloc`/`free`), bypassing Rust's `#[global_allocator]`. Its rows set `allocs_observable = false` and emit `n/a` for allocation/memory columns rather than `0`.
+- **C allocator visibility (`flecs_ecs`):** `flecs_ecs` C allocations are routed through `ecs_os_api` (`malloc_`, `calloc_`, `realloc_`, `free_`, `strdup_`) into `CountingAllocator` with exact requested-byte accounting (excluding the 16-byte internal size header), so all 5 frameworks report observable heap metrics.
 - **Unsupported workloads:** If a comparator lacks a required capability (e.g., `hecs` has no built-in parallel query API; only `nagara_ecs` and `flecs` expose contiguous block APIs; only `nagara_ecs` and `bevy_ecs` support dynamic per-component `Changed` filters), it is explicitly marked `unsupported` rather than emulated or silently omitted.
 
 ## 4. Verification & Reproducibility

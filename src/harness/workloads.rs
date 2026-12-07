@@ -45,25 +45,30 @@ pub enum WorkloadKind {
     SpawnEmpty,
     SpawnBundle,
     SpawnBatch,
+    SpawnMixed,
     AddComponents,
     RemoveComponents,
     AddRemoveC2,
     DespawnAllEntities,
+    DespawnFiltered50Pct,
     ReadComponents,
     ReadComponentsBlock,
     ReadFragmented,
     ReadFragmentedBlock,
     ReadFiltered,
+    ReadOptional,
     ReadChanged,
     UnusedQuery,
     MultiQuery,
     WriteComponents,
     WriteComponentsBlock,
+    IterDespawn10Pct,
     ParWriteComponents,
     ParWriteHeavy,
     ParWriteHeavyBlock,
     ParReadHeavy,
     RandomEntityGet,
+    RandomEntityWrite,
 }
 
 impl WorkloadKind {
@@ -85,14 +90,19 @@ impl WorkloadKind {
     pub fn fixed_components(self) -> Option<usize> {
         match self {
             Self::SpawnEmpty => Some(0),
+            Self::SpawnMixed => Some(4),
+            Self::DespawnFiltered50Pct => Some(3),
             Self::AddRemoveC2
             | Self::DespawnAllEntities
             | Self::ReadFragmented
             | Self::ReadFragmentedBlock
             | Self::ReadFiltered
+            | Self::ReadOptional
             | Self::ReadChanged
             | Self::MultiQuery
+            | Self::IterDespawn10Pct
             | Self::RandomEntityGet
+            | Self::RandomEntityWrite
             | Self::ReadComponentsBlock
             | Self::WriteComponentsBlock
             | Self::ParWriteComponents
@@ -153,6 +163,8 @@ pub struct WorkloadDef {
 const C_ZERO: &[usize] = &[0];
 const C_ONE: &[usize] = &[1];
 const C_TWO: &[usize] = &[2];
+const C_THREE: &[usize] = &[3];
+const C_FOUR: &[usize] = &[4];
 const C_1_2_4_8: &[usize] = &[1, 2, 4, 8];
 const C_2_4_8: &[usize] = &[2, 4, 8];
 
@@ -171,25 +183,30 @@ pub const WORKLOADS: &[WorkloadDef] = &[
     def!("creation", "spawn_empty", WorkloadKind::SpawnEmpty, C_ZERO),
     def!("creation", "spawn_bundle", WorkloadKind::SpawnBundle, C_1_2_4_8),
     def!("creation", "spawn_batch", WorkloadKind::SpawnBatch, C_1_2_4_8),
+    def!("creation", "spawn_mixed", WorkloadKind::SpawnMixed, C_FOUR),
     def!("mutation", "add_components", WorkloadKind::AddComponents, C_1_2_4_8),
     def!("mutation", "remove_components", WorkloadKind::RemoveComponents, C_1_2_4_8),
     def!("mutation", "add_remove_c2", WorkloadKind::AddRemoveC2, C_TWO),
-    def!("mutation", "despawn_all_entities", WorkloadKind::DespawnAllEntities, C_TWO),
-    def!("iteration", "read_components", WorkloadKind::ReadComponents, C_1_2_4_8),
-    def!("iteration", "read_components_block", WorkloadKind::ReadComponentsBlock, C_TWO),
-    def!("iteration", "read_fragmented", WorkloadKind::ReadFragmented, C_TWO),
-    def!("iteration", "read_fragmented_block", WorkloadKind::ReadFragmentedBlock, C_TWO),
-    def!("iteration", "read_filtered", WorkloadKind::ReadFiltered, C_TWO),
-    def!("iteration", "read_changed", WorkloadKind::ReadChanged, C_TWO),
-    def!("iteration", "unused_query", WorkloadKind::UnusedQuery, C_ONE),
-    def!("iteration", "multi_query", WorkloadKind::MultiQuery, C_TWO),
+    def!("despawn", "despawn_all_entities", WorkloadKind::DespawnAllEntities, C_TWO),
+    def!("despawn", "despawn_filtered_50pct", WorkloadKind::DespawnFiltered50Pct, C_THREE),
+    def!("read", "read_components", WorkloadKind::ReadComponents, C_1_2_4_8),
+    def!("read", "read_components_block", WorkloadKind::ReadComponentsBlock, C_TWO),
     def!("write", "write_components", WorkloadKind::WriteComponents, C_2_4_8),
     def!("write", "write_components_block", WorkloadKind::WriteComponentsBlock, C_TWO),
+    def!("query", "read_fragmented", WorkloadKind::ReadFragmented, C_TWO),
+    def!("query", "read_fragmented_block", WorkloadKind::ReadFragmentedBlock, C_TWO),
+    def!("query", "read_filtered", WorkloadKind::ReadFiltered, C_TWO),
+    def!("query", "read_optional", WorkloadKind::ReadOptional, C_TWO),
+    def!("query", "unused_query", WorkloadKind::UnusedQuery, C_ONE),
+    def!("query", "multi_query", WorkloadKind::MultiQuery, C_TWO),
+    def!("tracking", "read_changed", WorkloadKind::ReadChanged, C_TWO),
+    def!("structural_iter", "iter_despawn_10pct", WorkloadKind::IterDespawn10Pct, C_TWO),
     def!("parallel", "par_write_components", WorkloadKind::ParWriteComponents, C_TWO),
     def!("parallel", "par_write_heavy", WorkloadKind::ParWriteHeavy, C_TWO),
     def!("parallel", "par_write_heavy_block", WorkloadKind::ParWriteHeavyBlock, C_TWO),
     def!("parallel", "par_read_heavy", WorkloadKind::ParReadHeavy, C_TWO),
     def!("lookup", "random_entity_get", WorkloadKind::RandomEntityGet, C_TWO),
+    def!("lookup", "random_entity_write", WorkloadKind::RandomEntityWrite, C_TWO),
 ];
 
 pub fn families() -> Vec<&'static str> {
@@ -299,7 +316,18 @@ mod tests {
     fn families_and_names_match_expected_set() {
         assert_eq!(
             families(),
-            vec!["creation", "mutation", "iteration", "write", "parallel", "lookup"]
+            vec![
+                "creation",
+                "mutation",
+                "despawn",
+                "read",
+                "write",
+                "query",
+                "tracking",
+                "structural_iter",
+                "parallel",
+                "lookup",
+            ]
         );
         assert_eq!(
             names(Some("parallel")),
@@ -316,10 +344,20 @@ mod tests {
                 "add_components",
                 "remove_components",
                 "add_remove_c2",
-                "despawn_all_entities"
             ]
         );
-        assert_eq!(names(Some("lookup")), vec!["random_entity_get"]);
+        assert_eq!(
+            names(Some("despawn")),
+            vec!["despawn_all_entities", "despawn_filtered_50pct"]
+        );
+        assert_eq!(
+            names(Some("read")),
+            vec!["read_components", "read_components_block"]
+        );
+        assert_eq!(
+            names(Some("lookup")),
+            vec!["random_entity_get", "random_entity_write"]
+        );
     }
 
     #[test]
@@ -331,7 +369,7 @@ mod tests {
 
     #[test]
     fn workload_filter_selects_exactly_one() {
-        let selected = select(Some("iteration"), Some("read_components")).unwrap();
+        let selected = select(Some("read"), Some("read_components")).unwrap();
         assert_eq!(selected.len(), 1);
         assert_eq!(selected[0].kind, WorkloadKind::ReadComponents);
     }
@@ -339,7 +377,7 @@ mod tests {
     #[test]
     fn wrong_family_for_workload_is_an_error() {
         let error = select(Some("mutation"), Some("read_components")).unwrap_err();
-        assert!(error.contains("belongs to family `iteration`"), "{error}");
+        assert!(error.contains("belongs to family `read`"), "{error}");
     }
 
     #[test]
@@ -364,17 +402,22 @@ mod tests {
         assert_eq!(WorkloadKind::WriteComponents.component_arities(), Some(c_2_4_8));
         for kind in [
             WorkloadKind::SpawnEmpty,
+            WorkloadKind::SpawnMixed,
             WorkloadKind::AddRemoveC2,
             WorkloadKind::DespawnAllEntities,
+            WorkloadKind::DespawnFiltered50Pct,
             WorkloadKind::ReadComponentsBlock,
             WorkloadKind::ReadFragmented,
             WorkloadKind::ReadFragmentedBlock,
             WorkloadKind::ReadFiltered,
+            WorkloadKind::ReadOptional,
             WorkloadKind::ReadChanged,
             WorkloadKind::UnusedQuery,
             WorkloadKind::MultiQuery,
             WorkloadKind::WriteComponentsBlock,
+            WorkloadKind::IterDespawn10Pct,
             WorkloadKind::RandomEntityGet,
+            WorkloadKind::RandomEntityWrite,
         ] {
             assert_eq!(kind.component_arities(), None);
         }

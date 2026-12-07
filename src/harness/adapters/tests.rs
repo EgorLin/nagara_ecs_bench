@@ -925,4 +925,25 @@ mod tests {
         check_digest_golden::<nagara_arm::B>(nagara_arm::overwrite_scope_field);
         check_digest_golden::<bevy_arm::B>(bevy_arm::overwrite_scope_field);
     }
+
+    #[test]
+    fn flecs_c_allocations_are_observed_by_counting_allocator() {
+        let before = crate::harness::alloc::alloc_snapshot();
+        let spec = FixtureSpec {
+            kind: WorkloadKind::ReadComponents,
+            entities: 128,
+            components: 2,
+            types: 1,
+            layout: Layout::Dense,
+            density: 1.0,
+            capacity: 128,
+        };
+        let fx = flecs_arm::B::setup(&spec);
+        let after = crate::harness::alloc::alloc_snapshot();
+        assert!(after.allocs > before.allocs, "flecs C mallocs must be counted");
+        assert!(after.bytes > before.bytes, "flecs C bytes must be counted");
+        drop(fx);
+        let after_drop = crate::harness::alloc::alloc_snapshot();
+        assert!(after_drop.deallocs > after.deallocs, "flecs C frees must be counted");
+    }
 }

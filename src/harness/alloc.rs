@@ -28,24 +28,44 @@ fn bump_peak(live: u64) {
     }
 }
 
+#[inline]
+pub fn record_alloc(size: usize) {
+    ALLOCS.fetch_add(1, Ordering::Relaxed);
+    ALLOC_BYTES.fetch_add(size as u64, Ordering::Relaxed);
+    let live = LIVE_BYTES.fetch_add(size as u64, Ordering::Relaxed) + size as u64;
+    bump_peak(live);
+}
+
+#[inline]
+pub fn record_dealloc(size: usize) {
+    DEALLOCS.fetch_add(1, Ordering::Relaxed);
+    DEALLOC_BYTES.fetch_add(size as u64, Ordering::Relaxed);
+    LIVE_BYTES.fetch_sub(size as u64, Ordering::Relaxed);
+}
+
+#[inline]
+pub fn record_realloc(old_size: usize, new_size: usize) {
+    ALLOCS.fetch_add(1, Ordering::Relaxed);
+    ALLOC_BYTES.fetch_add(new_size as u64, Ordering::Relaxed);
+    DEALLOC_BYTES.fetch_add(old_size as u64, Ordering::Relaxed);
+    let after_sub = LIVE_BYTES.fetch_sub(old_size as u64, Ordering::Relaxed) - old_size as u64;
+    let live = after_sub + new_size as u64;
+    LIVE_BYTES.fetch_add(new_size as u64, Ordering::Relaxed);
+    bump_peak(live);
+}
+
 unsafe impl GlobalAlloc for CountingAllocator {
     unsafe fn alloc(&self, layout: AllocLayout) -> *mut u8 {
         let ptr = unsafe { System.alloc(layout) };
         if !ptr.is_null() {
-            ALLOCS.fetch_add(1, Ordering::Relaxed);
-            ALLOC_BYTES.fetch_add(layout.size() as u64, Ordering::Relaxed);
-            let live = LIVE_BYTES.fetch_add(layout.size() as u64, Ordering::Relaxed)
-                + layout.size() as u64;
-            bump_peak(live);
+            record_alloc(layout.size());
         }
         ptr
     }
 
     unsafe fn dealloc(&self, ptr: *mut u8, layout: AllocLayout) {
         unsafe { System.dealloc(ptr, layout) };
-        DEALLOCS.fetch_add(1, Ordering::Relaxed);
-        DEALLOC_BYTES.fetch_add(layout.size() as u64, Ordering::Relaxed);
-        LIVE_BYTES.fetch_sub(layout.size() as u64, Ordering::Relaxed);
+        record_dealloc(layout.size());
     }
 
     unsafe fn realloc(
@@ -56,14 +76,7 @@ unsafe impl GlobalAlloc for CountingAllocator {
     ) -> *mut u8 {
         let new_ptr = unsafe { System.realloc(ptr, layout, new_size) };
         if !new_ptr.is_null() {
-            ALLOCS.fetch_add(1, Ordering::Relaxed);
-            ALLOC_BYTES.fetch_add(new_size as u64, Ordering::Relaxed);
-            DEALLOC_BYTES.fetch_add(layout.size() as u64, Ordering::Relaxed);
-            let after_sub = LIVE_BYTES.fetch_sub(layout.size() as u64, Ordering::Relaxed)
-                - layout.size() as u64;
-            let live = after_sub + new_size as u64;
-            LIVE_BYTES.fetch_add(new_size as u64, Ordering::Relaxed);
-            bump_peak(live);
+            record_realloc(layout.size(), new_size);
         }
         new_ptr
     }

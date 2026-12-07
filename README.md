@@ -1,24 +1,713 @@
 <p align="center">
   <img src="https://img.shields.io/badge/version-0.1.0-blue?style=for-the-badge" alt="Version 0.1.0">
-  <img src="https://img.shields.io/badge/nagara__ecs-0.1.0-brightgreen?style=for-the-badge" alt="nagara_ecs 0.1.0">
+  <img src="https://img.shields.io/badge/nagara__ecs-0.2.0-brightgreen?style=for-the-badge" alt="nagara_ecs 0.2.0">
   <img src="https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-lightgrey?style=for-the-badge" alt="MIT OR Apache-2.0">
 </p>
 
 # nagara_ecs_bench — Cross-Framework Rust ECS Benchmarks
 
-Standalone, reproducible benchmark suite comparing [`nagara_ecs`](https://github.com/EgorLin/nagara_ecs) (`0.1.0`) against [`hecs`](https://github.com/Ralith/hecs), [`bevy_ecs`](https://github.com/bevyengine/bevy), [`shipyard`](https://github.com/leudz/shipyard), and [`flecs_ecs`](https://github.com/Indra-db/Flecs-Rust). All frameworks are installed automatically via Cargo.
+Standalone, reproducible benchmark suite comparing [`nagara_ecs`](https://github.com/EgorLin/nagara_ecs) (`0.2.0`) against [`hecs`](https://github.com/Ralith/hecs), [`bevy_ecs`](https://github.com/bevyengine/bevy), [`shipyard`](https://github.com/leudz/shipyard), and [`flecs_ecs`](https://github.com/Indra-db/Flecs-Rust). All frameworks are installed automatically via Cargo.
 
-## Table of Contents
+[Leaderboards](#leaderboards) · [Results by Workload](#results-by-workload) · [Running Benchmarks](#running-benchmarks) · [Methodology](FAIRNESS.md)
 
-- [Quick Start & CLI](#quick-start--cli)
-- [Compared Frameworks](#compared-frameworks)
-- [Leaderboards (Speed & Memory Footprint)](#leaderboards-speed--memory-footprint)
-- [Workload Families & Definitions](#workload-families--definitions)
-- [Results by Workload](#results-by-workload)
-  - [Creation](#creation) · [Mutation](#mutation) · [Iteration](#iteration) · [Write](#write) · [Parallel](#parallel) · [Lookup](#lookup)
-- [License](#license)
+## Compared Frameworks
 
-## Quick Start & CLI
+| Framework | Crate & Version | Role | Storage Model |
+|---|---|---|---|
+| `nagara_ecs` | `nagara_ecs 0.2.0` | `subject` | Inverted Hierarchical Bitmap (256-slot pages) |
+| `hecs` | `hecs 0.11.2` | `gate` | Archetype |
+| `bevy_ecs` | `bevy_ecs 0.20.0` | `gate` | Archetype / table + opt-in `SparseSet` |
+| `shipyard` | `shipyard 0.11.5` | `gate` | Sparse set + grouping |
+| `flecs` | `flecs_ecs 0.2.2` | `gate` | Archetype / table (C `flecs`) |
+
+See [`matrix.toml`](matrix.toml) for capability descriptors and [`FAIRNESS.md`](FAIRNESS.md) for the sampling, interleaving, and validity rules.
+
+## Leaderboards
+
+- **Host:** Intel(R) Core(TM) i5-8300H CPU @ 2.30GHz (`linux x86_64`), `rustc 1.99.1 (58cf8f9c3 2026-10-13) (Fedora 1.99.1-2.fc44)`, `system` allocator, pinned core `2` for single-core runs
+- **Coverage:** `246` measured cells (`3690` raw rows), `228` gate-valid, `0` count mismatches (`18` cells flagged for instability only)
+
+Lower is better (`1.00` = fastest / smallest); visual bars are capped at `6x`; `—` means unsupported.
+
+### Speed Leaderboard
+
+![Speed Leaderboard](assets/charts/speed_leaderboard.svg)
+
+<details>
+<summary>View Speed Leaderboard table (geometric mean ratio)</summary>
+
+| Family / Lane | Configs | `nagara_ecs` | `hecs` | `bevy_ecs` | `shipyard` | `flecs` |
+|---|---:|---:|---:|---:|---:|---:|
+| `creation [base]` | 25 | 1.183 | **1.000** | 1.798 | 1.041 | 5.412 |
+| `creation [types]` | 12 | 1.962 | 1.126 | 2.063 | **1.000** | 3.346 |
+| `mutation [base]` | 26 | **1.000** | 2.294 | 3.484 | 1.417 | 7.289 |
+| `despawn [base]` | 6 | **1.000** | 1.252 | 4.276 | 4.390 | 5.398 |
+| `despawn [types]` | 12 | 4.349 | **1.000** | 3.986 | 126.948 | 2.333 |
+| `read [base]` | 12 | 1.277 | 1.123 | 1.128 | 3.294 | **1.000** |
+| `read [block]` | 3 | **1.000** | — | — | — | 1.163 |
+| `read [types]` | 11 | **1.000** | 1.647 | 1.792 | 1.522 | 1.058 |
+| `read [types+block]` | 12 | **1.000** | — | — | — | 2.531 |
+| `write [base]` | 9 | 1.922 | 1.540 | 1.658 | 7.980 | **1.000** |
+| `write [block]` | 3 | **1.000** | — | — | — | 1.226 |
+| `write [types]` | 11 | **1.000** | 2.640 | 2.728 | 1.344 | 1.605 |
+| `write [types+block]` | 12 | **1.000** | — | — | — | 2.528 |
+| `query [base]` | 23 | 1.543 | 1.534 | **1.000** | 3.054 | 1.652 |
+| `query [block]` | 12 | 2.152 | — | — | — | **1.000** |
+| `tracking [base]` | 2 | **1.000** | — | 3.117 | — | — |
+| `structural_iter [base]` | 2 | 5.449 | **1.000** | 2.066 | 2.452 | 2.482 |
+| `parallel [parallel]` | 6 | 1.219 | — | **1.000** | 1.600 | 1.285 |
+| `parallel [block+parallel]` | 3 | 1.252 | — | — | — | **1.000** |
+| `parallel [types+parallel]` | 20 | **1.000** | — | 3.696 | 1.258 | 1.389 |
+| `lookup [base]` | 6 | **1.000** | 1.448 | 1.017 | 2.873 | 4.543 |
+
+</details>
+
+### Memory Footprint Leaderboard
+
+![Memory Footprint Leaderboard](assets/charts/memory_leaderboard.svg)
+
+<details>
+<summary>View Memory Footprint table (live heap bytes/entity)</summary>
+
+| Family / Lane | Configs | `nagara_ecs` | `hecs` | `bevy_ecs` | `shipyard` | `flecs` |
+|---|---:|---:|---:|---:|---:|---:|
+| `creation [base]` | 25 | **1.000** | 1.029 | 2.484 | 1.384 | 6.615 |
+| `creation [types]` | 12 | 10.843 | **1.000** | 2.966 | 2.250 | 2.604 |
+| `mutation [base]` | 26 | 1.020 | **1.000** | 3.236 | 1.381 | 6.913 |
+| `despawn [base]` | 6 | **1.000** | 1.054 | 3.126 | 1.607 | 7.192 |
+| `despawn [types]` | 12 | 9.837 | **1.000** | 3.315 | 2.064 | 2.413 |
+| `read [base]` | 12 | **1.000** | 1.019 | 2.353 | 1.716 | 6.131 |
+| `read [block]` | 3 | **1.000** | — | — | — | 7.193 |
+| `read [types]` | 11 | 11.880 | **1.000** | 2.820 | 2.770 | 2.726 |
+| `read [types+block]` | 12 | 4.164 | — | — | — | **1.000** |
+| `write [base]` | 9 | 1.000 | **1.000** | 2.265 | 1.881 | 5.441 |
+| `write [block]` | 3 | **1.000** | — | — | — | 7.193 |
+| `write [types]` | 11 | 10.831 | **1.000** | 3.012 | 2.022 | 2.671 |
+| `write [types+block]` | 12 | 4.164 | — | — | — | **1.000** |
+| `query [base]` | 23 | 1.038 | **1.000** | 2.402 | 1.479 | 8.447 |
+| `query [block]` | 12 | **1.000** | — | — | — | 6.975 |
+| `tracking [base]` | 2 | **1.000** | — | 2.855 | — | — |
+| `structural_iter [base]` | 2 | **1.000** | 1.361 | 3.224 | 2.047 | 3.918 |
+| `parallel [parallel]` | 6 | **1.000** | — | 3.089 | 2.047 | 3.775 |
+| `parallel [block+parallel]` | 3 | **1.000** | — | — | — | 7.524 |
+| `parallel [types+parallel]` | 20 | 4.525 | — | 1.139 | **1.000** | 1.019 |
+| `lookup [base]` | 6 | **1.000** | 1.029 | 2.233 | 1.512 | 6.386 |
+
+</details>
+
+<details>
+<summary>How to read lanes, symbols &amp; trade-offs</summary>
+
+- **Lanes:**
+  - `base`: standard single-threaded workloads (`C` component types in a single dense/sparse archetype; `—` in `Types (T)` means standard lane).
+  - `block`: contiguous block/slice iteration (`nagara_ecs` & `flecs` only).
+  - `types`: wide-registry scaling across `T = 64, 256, 512, 1024` distinct registered component types (`C = 2`).
+  - `types+block`: contiguous block/slice iteration across `T = 64..1024` registered types.
+  - `parallel`: multi-threaded queries across all worker threads (unpinned).
+  - `block+parallel`: multi-threaded contiguous block/slice iteration (`nagara_ecs` & `flecs` only).
+  - `types+parallel`: multi-threaded queries across `T = 64..1024` registered types.
+- **Live memory:** `nagara_ecs` achieves the lowest live heap bytes/entity across dense workloads; wider type registries (`T=64..1024`) trade higher live bytes for `O(1)` bitmask iteration and parallel scaling.
+- **`flecs` allocator:** `flecs_ecs` C allocations are routed through `ecs_os_api` into `CountingAllocator` with exact requested-byte accounting (excluding internal size headers). `flecs_ecs::World::new()` with default features initializes ~1.81 MB of built-in C modules/metadata per world, which dominates `live_bytes/entity` at `N=1,000` and amortizes at `N=100,000`.
+- **Full CSVs:** [`results/report/report.md`](results/report/report.md) ([`timings.csv`](results/report/timings.csv), [`memory.csv`](results/report/memory.csv), [`leaderboard.csv`](results/report/leaderboard.csv), [`issues.csv`](results/report/issues.csv), [`rounds.csv`](results/report/rounds.csv)).
+
+</details>
+
+## Results by Workload
+
+Values are median **`ns/entity`** across 3 measured rounds (after 1 discarded warmup round; lower is better). **Bold** marks the fastest gate-valid arm per row; `*` marks cells flagged for instability; `—` means unsupported.
+
+<details>
+<summary><strong>Creation</strong> — <code>spawn_empty</code>, <code>spawn_bundle</code>, <code>spawn_batch</code>, <code>spawn_mixed</code></summary>
+
+Entity allocation and initial component population from an empty world.
+
+![Creation Benchmarks](assets/charts/family_creation.svg)
+
+<details>
+<summary>View exact ns/entity tables (4 workloads)</summary>
+
+#### `spawn_empty`
+
+Spawn `N` empty entities with zero components.
+
+| Entities | `nagara_ecs` | `hecs` | `bevy_ecs` | `shipyard` | `flecs` |
+|---:|---:|---:|---:|---:|---:|
+| 1,000 | 16.12 | 14.53 | 34.91 | **14.28** | 36.42 |
+| 10,000 | 16.11 | **13.82** | 57.87 | 14.38 | 40.64 |
+| 100,000 | 16.23 | **13.40** | 59.35 | 14.02 | 33.78 |
+
+#### `spawn_bundle`
+
+Spawn `N` entities one-by-one with a `C`-component bundle (standard or across `T` registered types).
+
+| Entities | Types (`T`) | Components (`C`) | `nagara_ecs` | `hecs` | `bevy_ecs` | `shipyard` | `flecs` |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1,000 | — | 1 | 42.22 | **22.27** | 47.46 | 34.38 | 226.18 |
+| 1,000 | — | 2 | 48.66 | **32.38** | 51.48 | 57.20 | 416.71 |
+| 1,000 | — | 4 | 71.24 | **53.90** | 62.68 | 99.86 | 828.25 |
+| 1,000 | — | 8 | 125.44 | 105.64 | **87.83** | 190.36 | 1761.95 |
+| 1,000 | 64 | 2 | **137.97** | 193.15 | 383.60 | 205.58 | 807.63 |
+| 1,000 | 256 | 2 | 938.76 | 458.65 | 723.66 | **299.89** | 1257.91 |
+| 1,000 | 512 | 2 | 1411.15 | 685.24 | 1974.42 | **280.30** | 1546.32 |
+| 1,000 | 1024 | 2 | 1863.98 | 1127.42 | 5619.59 | **230.22** | 2231.26 |
+| 10,000 | — | 1 | 41.05 | **21.93** | 70.33 | 34.40 | 193.30 |
+| 10,000 | — | 2 | 47.75* | 32.57* | 78.33* | 71.10* | 361.25* |
+| 10,000 | — | 4 | **69.85** | 70.10 | 102.29 | 124.20 | 759.07 |
+| 10,000 | — | 8 | **122.23** | 149.95 | 149.83 | 240.71 | 1694.40 |
+| 10,000 | 64 | 2 | 146.09 | **141.74** | 214.61 | 169.16 | 589.26 |
+| 10,000 | 256 | 2 | 411.04 | **227.95** | 367.33 | 263.68 | 677.97 |
+| 10,000 | 512 | 2 | 460.11 | **266.43** | 461.02 | 308.61 | 751.05 |
+| 10,000 | 1024 | 2 | 542.68 | **348.88** | 721.88 | 384.74 | 868.55 |
+| 100,000 | — | 1 | 41.49 | **21.22** | 66.30 | 33.97 | 183.63 |
+| 100,000 | — | 2 | 47.57 | **31.43** | 78.74 | 74.68 | 367.36 |
+| 100,000 | — | 4 | **69.73** | 78.39 | 102.93 | 131.50 | 738.46 |
+| 100,000 | — | 8 | **143.42** | 147.27 | 165.46 | 254.18 | 1678.08 |
+| 100,000 | 64 | 2 | 181.17 | **133.33** | 177.63 | 162.08 | 585.78 |
+| 100,000 | 256 | 2 | 588.63 | **210.46** | 276.40 | 247.59 | 636.10 |
+| 100,000 | 512 | 2 | 640.47 | **229.19** | 300.85 | 279.54 | 667.08 |
+| 100,000 | 1024 | 2 | 764.71 | **257.78** | 405.53 | 343.19 | 703.24 |
+
+#### `spawn_batch`
+
+Batch-spawn `N` entities with `C` components in a single batch call.
+
+| Entities | Components (`C`) | `nagara_ecs` | `hecs` | `bevy_ecs` | `shipyard` | `flecs` |
+|---:|---:|---:|---:|---:|---:|---:|
+| 1,000 | 1 | 11.93 | 11.98 | 19.34 | **3.40** | 53.28 |
+| 1,000 | 2 | 19.95 | 20.42 | 23.04 | **8.41** | 62.57 |
+| 1,000 | 4 | 33.14 | 42.19 | 30.99 | **13.71** | 92.66 |
+| 1,000 | 8 | 60.82 | 89.28 | 50.09 | **28.83** | 173.61 |
+| 10,000 | 1 | 11.02 | 11.47 | 29.80 | **3.39** | 29.61 |
+| 10,000 | 2 | 17.50 | 20.05 | 36.16 | **8.06** | 35.14 |
+| 10,000 | 4 | **29.25** | 41.58 | 51.67 | 32.83 | 60.14 |
+| 10,000 | 8 | 53.14* | 88.13* | 73.36* | 66.71* | 52.64* |
+| 100,000 | 1 | 10.83 | 11.65 | 32.90 | **3.28** | 28.06 |
+| 100,000 | 2 | 17.05 | 19.89 | 40.78 | **7.97** | 35.76 |
+| 100,000 | 4 | 28.67* | 40.80* | 28.70* | 15.05* | 17.33* |
+| 100,000 | 8 | 52.70* | 88.55* | 45.70* | 30.11* | 26.80* |
+
+#### `spawn_mixed`
+
+Spawn `N` entities rotating 4 distinct component shapes (`(C0, C1)`, `(C0, C1, C2)`, `(C0, C2, C3)`, `(C0..C3)`).
+
+| Entities | `nagara_ecs` | `hecs` | `bevy_ecs` | `shipyard` | `flecs` |
+|---:|---:|---:|---:|---:|---:|
+| 1,000 | 68.30* | 44.73* | 75.90* | 82.94* | 603.92* |
+| 10,000 | 66.01 | **42.96** | 55.05 | 75.82 | 555.04 |
+| 100,000 | 66.05 | **43.49** | 56.33 | 78.99 | 535.05 |
+
+</details>
+
+</details>
+
+<details>
+<summary><strong>Mutation</strong> — <code>add_components</code>, <code>remove_components</code>, <code>add_remove_c2</code></summary>
+
+Per-entity structural transitions: adding and removing components.
+
+![Mutation Benchmarks](assets/charts/family_mutation.svg)
+
+<details>
+<summary>View exact ns/entity tables (3 workloads)</summary>
+
+#### `add_components`
+
+Add `C` components one-by-one to `N` existing empty entities.
+
+| Entities | Components (`C`) | `nagara_ecs` | `hecs` | `bevy_ecs` | `shipyard` | `flecs` |
+|---:|---:|---:|---:|---:|---:|---:|
+| 1,000 | 1 | **20.04** | 33.59 | 49.98 | 31.78 | 205.55 |
+| 1,000 | 2 | **40.49** | 77.93 | 103.07 | 64.03 | 386.98 |
+| 1,000 | 4 | **81.49** | 237.30 | 238.83 | 131.17 | 786.69 |
+| 1,000 | 8 | **168.99** | 847.68 | 577.17 | 280.02 | 1804.66 |
+| 10,000 | 1 | **19.94** | 30.02 | 60.64 | 31.38 | 165.60 |
+| 10,000 | 2 | **39.76** | 69.83 | 117.64 | 78.37 | 337.56 |
+| 10,000 | 4 | **80.65** | 228.54 | 257.02 | 151.58 | 715.93 |
+| 10,000 | 8 | **168.00** | 820.58 | 609.31 | 321.51 | 1675.73 |
+| 100,000 | 1 | **19.85** | 28.39 | 66.71 | 30.65 | 160.76 |
+| 100,000 | 2 | **39.82** | 67.39 | 124.78 | 78.42 | 330.09 |
+| 100,000 | 4 | **80.36** | 234.48 | 269.26 | 162.01 | 708.47 |
+| 100,000 | 8 | **167.71** | 846.14 | 611.64 | 300.97 | 1634.20 |
+
+#### `remove_components`
+
+Remove `C` components one-by-one from `N` entities.
+
+| Entities | Components (`C`) | `nagara_ecs` | `hecs` | `bevy_ecs` | `shipyard` | `flecs` |
+|---:|---:|---:|---:|---:|---:|---:|
+| 1,000 | 1 | **16.82** | 27.27 | 57.50 | 19.42 | 73.52 |
+| 1,000 | 2 | **32.81** | 62.96 | 117.63 | 37.52 | 176.33 |
+| 1,000 | 4 | **64.80** | 176.70 | 262.26 | 77.57 | 415.74 |
+| 1,000 | 8 | **126.83** | 595.12 | 654.53 | 167.14 | 1049.88 |
+| 10,000 | 1 | **16.71** | 27.03 | 71.14 | 19.13 | 80.25 |
+| 10,000 | 2 | 32.61* | 62.98* | 147.38* | 38.74* | 171.63* |
+| 10,000 | 4 | **65.07** | 176.56 | 303.21 | 78.83 | 395.75 |
+| 10,000 | 8 | **129.19** | 585.44 | 738.68 | 159.75 | 1017.69 |
+| 100,000 | 1 | **16.83** | 27.18 | 73.54 | 20.31 | 72.43 |
+| 100,000 | 2 | **32.63** | 63.92 | 144.60 | 40.03 | 166.48 |
+| 100,000 | 4 | **64.97** | 175.83 | 307.76 | 84.98 | 396.13 |
+| 100,000 | 8 | **128.29** | 593.12 | 721.06 | 183.68 | 1013.27 |
+
+#### `add_remove_c2`
+
+Add `C1` then remove `C1` on `N` entities carrying `C0` (structural churn).
+
+| Entities | `nagara_ecs` | `hecs` | `bevy_ecs` | `shipyard` | `flecs` |
+|---:|---:|---:|---:|---:|---:|
+| 1,000 | **72.18** | 142.00 | 214.46 | 95.69 | 573.10 |
+| 10,000 | **71.83** | 132.42 | 218.48 | 95.03 | 488.33 |
+| 100,000 | **72.11** | 132.09 | 219.44 | 94.90 | 488.29 |
+
+</details>
+
+</details>
+
+<details>
+<summary><strong>Despawn</strong> — <code>despawn_all_entities</code>, <code>despawn_filtered_50pct</code></summary>
+
+Full-world and filtered entity teardown.
+
+![Despawn Benchmarks](assets/charts/family_despawn.svg)
+
+<details>
+<summary>View exact ns/entity tables (2 workloads)</summary>
+
+#### `despawn_all_entities`
+
+Despawn all `N` entities one-by-one (standard or spread across `T` registered types).
+
+| Entities | Types (`T`) | `nagara_ecs` | `hecs` | `bevy_ecs` | `shipyard` | `flecs` |
+|---:|---:|---:|---:|---:|---:|---:|
+| 1,000 | — | 30.28 | **16.64** | 46.27 | 56.55 | 52.44 |
+| 1,000 | 64 | 57.52 | **21.31** | 81.50 | 436.45 | 55.41 |
+| 1,000 | 256 | 88.63 | **24.48** | 84.61 | 2155.72 | 56.15 |
+| 1,000 | 512 | 123.77 | **24.75** | 76.19 | 5697.28 | 58.57 |
+| 1,000 | 1024 | 190.85 | **36.62** | 183.70 | 19461.12 | 53.66 |
+| 10,000 | — | 30.18 | **16.33** | 56.78 | 55.75 | 53.50 |
+| 10,000 | 64 | 56.14 | **21.56** | 71.75 | 470.48 | 57.60 |
+| 10,000 | 256 | 109.68 | **25.40** | 85.70 | 2298.06 | 62.29 |
+| 10,000 | 512 | 133.36 | **25.88** | 91.46 | 5815.46 | 62.04 |
+| 10,000 | 1024 | 180.99 | **28.96** | 118.23 | 20202.05 | 60.50 |
+| 100,000 | — | 30.17 | **16.32** | 67.37 | 57.11 | 53.87 |
+| 100,000 | 64 | 69.73 | **22.66** | 95.59 | 547.58 | 62.45 |
+| 100,000 | 256 | 143.10 | **28.31** | 134.74 | 2350.16 | 70.56 |
+| 100,000 | 512 | 167.20 | **31.68** | 144.29 | 5978.37 | 73.66 |
+| 100,000 | 1024 | 185.44 | **31.35** | 167.50 | 21019.40 | 74.86 |
+
+#### `despawn_filtered_50pct`
+
+Despawn the 50% of entities carrying `C2` (`Query::despawn_batch` on `nagara_ecs`, ID-collect or `defer` on comparators).
+
+| Entities | `nagara_ecs` | `hecs` | `bevy_ecs` | `shipyard` | `flecs` |
+|---:|---:|---:|---:|---:|---:|
+| 1,000 | **3.90** | 10.99 | 27.96 | 36.23 | 60.13 |
+| 10,000 | **3.51** | 10.12 | 41.29 | 36.97 | 59.71 |
+| 100,000 | **3.46** | 10.14 | 40.61 | 38.58 | 58.89 |
+
+</details>
+
+</details>
+
+<details>
+<summary><strong>Read</strong> — <code>read_components</code>, <code>read_components_block</code></summary>
+
+Linear read-only component scan throughput across dense and wide-type worlds.
+
+![Read Benchmarks](assets/charts/family_read.svg)
+
+<details>
+<summary>View exact ns/entity tables (2 workloads)</summary>
+
+#### `read_components`
+
+Read-only per-entity scan of `C` components across `N` entities (standard or `T` types).
+
+| Entities | Types (`T`) | Components (`C`) | `nagara_ecs` | `hecs` | `bevy_ecs` | `shipyard` | `flecs` |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1,000 | — | 1 | 1.57 | 1.30 | **1.05** | 1.11 | 1.83 |
+| 1,000 | — | 2 | 1.57 | 1.80 | **1.25** | 5.87 | 1.92 |
+| 1,000 | — | 4 | 1.84 | **1.54** | 2.08 | 7.15 | 2.00 |
+| 1,000 | — | 8 | 3.64 | 3.68 | 3.14 | 14.98 | **2.81** |
+| 1,000 | 64 | 2 | **1.82** | 5.51 | 4.87 | 2.87 | 3.76 |
+| 1,000 | 256 | 2 | **2.40** | 19.31 | 12.11 | 3.03 | 11.78 |
+| 1,000 | 512 | 2 | **2.64** | 38.28 | 27.86 | 3.05 | 22.33 |
+| 1,000 | 1024 | 2 | 2.90* | 110.48* | 131.29* | 3.27* | 50.26* |
+| 10,000 | — | 1 | 1.47 | 1.04 | 1.02 | **1.02** | 1.09 |
+| 10,000 | — | 2 | 1.46 | 1.55 | 1.19 | 5.79 | **1.10** |
+| 10,000 | — | 4 | 1.81 | 1.29 | 2.03 | 6.97 | **1.15** |
+| 10,000 | — | 8 | 3.58 | 3.96 | 3.59 | 16.11 | **1.80** |
+| 10,000 | 64 | 2 | 1.61 | 1.34 | 1.49 | 2.64 | **0.75** |
+| 10,000 | 256 | 2 | 2.50 | 2.91 | 2.79 | 2.89 | **1.84** |
+| 10,000 | 512 | 2 | **2.62** | 5.19 | 5.98 | 3.40 | 2.99 |
+| 10,000 | 1024 | 2 | **2.73** | 11.52 | 15.20 | 4.54 | 5.77 |
+| 100,000 | — | 1 | 1.47 | 1.01 | 1.03 | **1.01** | 1.03 |
+| 100,000 | — | 2 | 1.48 | 1.58 | 1.31 | 6.08 | **1.12** |
+| 100,000 | — | 4 | 2.10 | 1.44 | 2.30 | 7.95 | **1.35** |
+| 100,000 | — | 8 | 4.97 | 4.47 | 5.02 | 20.07 | **3.57** |
+| 100,000 | 64 | 2 | 2.88 | 0.92 | 1.38 | 5.07 | **0.61** |
+| 100,000 | 256 | 2 | 3.00 | 1.25 | 1.83 | 5.33 | **1.13** |
+| 100,000 | 512 | 2 | 2.98 | 2.00 | 2.47 | 5.41 | **1.42** |
+| 100,000 | 1024 | 2 | 2.96 | 2.75 | 4.05 | 5.45 | **2.02** |
+
+#### `read_components_block`
+
+Read-only contiguous block/slice scan of 2 components (`nagara_ecs` & `flecs`).
+
+| Entities | Types (`T`) | `nagara_ecs` | `hecs` | `bevy_ecs` | `shipyard` | `flecs` |
+|---:|---:|---:|---:|---:|---:|---:|
+| 1,000 | — | **1.20** | — | — | — | 1.96 |
+| 1,000 | 64 | **0.74** | — | — | — | 4.01 |
+| 1,000 | 256 | **0.95** | — | — | — | 13.02 |
+| 1,000 | 512 | **1.42** | — | — | — | 24.50 |
+| 1,000 | 1024 | **1.73** | — | — | — | 50.36 |
+| 10,000 | — | 1.13 | — | — | — | **1.11** |
+| 10,000 | 64 | **0.67** | — | — | — | 0.80 |
+| 10,000 | 256 | **1.52** | — | — | — | 1.97 |
+| 10,000 | 512 | **1.59** | — | — | — | 3.27 |
+| 10,000 | 1024 | **1.76** | — | — | — | 6.09 |
+| 100,000 | — | 1.14 | — | — | — | **1.12** |
+| 100,000 | 64 | 1.58 | — | — | — | **0.68** |
+| 100,000 | 256 | 2.02 | — | — | — | **1.06** |
+| 100,000 | 512 | 2.02 | — | — | — | **1.41** |
+| 100,000 | 1024 | **1.96** | — | — | — | 2.09 |
+
+</details>
+
+</details>
+
+<details>
+<summary><strong>Write</strong> — <code>write_components</code>, <code>write_components_block</code></summary>
+
+Single-threaded mutable query throughput updating component payloads in place.
+
+![Write Benchmarks](assets/charts/family_write.svg)
+
+<details>
+<summary>View exact ns/entity tables (2 workloads)</summary>
+
+#### `write_components`
+
+Mutable per-entity scan updating `C0` in place (`a.0[0] += ...`).
+
+| Entities | Types (`T`) | Components (`C`) | `nagara_ecs` | `hecs` | `bevy_ecs` | `shipyard` | `flecs` |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1,000 | — | 2 | 1.55 | 1.07 | **0.94** | 6.00 | 1.29 |
+| 1,000 | — | 4 | 1.86 | **1.58** | 1.60 | 7.64 | 1.60 |
+| 1,000 | — | 8 | 3.40 | 3.46 | 3.38 | 15.14 | **2.20** |
+| 1,000 | 64 | 2 | **1.76** | 5.85 | 4.80 | 2.59 | 4.00 |
+| 1,000 | 256 | 2 | **2.39** | 19.70 | 12.84 | 2.74 | 12.23 |
+| 1,000 | 512 | 2 | 2.88 | 38.68 | 28.75 | **2.80** | 23.00 |
+| 1,000 | 1024 | 2 | 3.13 | 113.14 | 167.62 | **3.12** | 49.25 |
+| 10,000 | — | 2 | 1.48 | 0.81 | 0.91 | 5.89 | **0.46** |
+| 10,000 | — | 4 | 1.81 | 1.54 | 1.56 | 7.57 | **0.74** |
+| 10,000 | — | 8 | 3.32 | 3.94 | 4.15 | 15.68 | **1.23** |
+| 10,000 | 64 | 2 | 1.55 | 1.39 | 1.30 | 2.36 | **0.77** |
+| 10,000 | 256 | 2 | 2.47 | 3.03 | 2.61 | 2.64 | **1.86** |
+| 10,000 | 512 | 2 | **2.62** | 5.39 | 5.64 | 3.15 | 3.08 |
+| 10,000 | 1024 | 2 | **2.74** | 12.16 | 15.71 | 4.24 | 5.95 |
+| 100,000 | — | 2 | 1.49 | 0.85 | 1.07 | 6.11 | **0.53** |
+| 100,000 | — | 4 | 2.05 | 1.65 | 1.97 | 8.54 | **1.03** |
+| 100,000 | — | 8 | 4.73 | 4.51 | 5.53 | 19.48 | **3.55** |
+| 100,000 | 64 | 2 | 2.93* | 1.00* | 1.40* | 4.91* | 0.84* |
+| 100,000 | 256 | 2 | 3.07 | 1.35 | 1.93 | 5.14 | **1.17** |
+| 100,000 | 512 | 2 | 3.10 | 2.36 | 2.70 | 5.35 | **1.59** |
+| 100,000 | 1024 | 2 | 3.05 | 2.89 | 4.20 | 5.39 | **2.13** |
+
+#### `write_components_block`
+
+Mutable contiguous block/slice scan updating `C0` (`nagara_ecs` & `flecs`).
+
+| Entities | Types (`T`) | `nagara_ecs` | `hecs` | `bevy_ecs` | `shipyard` | `flecs` |
+|---:|---:|---:|---:|---:|---:|---:|
+| 1,000 | — | **0.54** | — | — | — | 1.33 |
+| 1,000 | 64 | **0.77** | — | — | — | 4.31 |
+| 1,000 | 256 | **1.24** | — | — | — | 13.61 |
+| 1,000 | 512 | **1.60** | — | — | — | 25.94 |
+| 1,000 | 1024 | **1.73** | — | — | — | 54.81 |
+| 10,000 | — | 0.55 | — | — | — | **0.47** |
+| 10,000 | 64 | **0.67** | — | — | — | 0.81 |
+| 10,000 | 256 | **1.50** | — | — | — | 2.05 |
+| 10,000 | 512 | **1.59** | — | — | — | 3.44 |
+| 10,000 | 1024 | **1.73** | — | — | — | 6.37 |
+| 100,000 | — | 0.60 | — | — | — | **0.53** |
+| 100,000 | 64 | 1.63 | — | — | — | **0.73** |
+| 100,000 | 256 | 2.15 | — | — | — | **1.15** |
+| 100,000 | 512 | 2.12 | — | — | — | **1.49** |
+| 100,000 | 1024 | **2.07** | — | — | — | 2.14 |
+
+</details>
+
+</details>
+
+<details>
+<summary><strong>Query</strong> — <code>read_fragmented</code>, <code>read_fragmented_block</code>, <code>read_filtered</code>, <code>read_optional</code>, <code>unused_query</code>, <code>multi_query</code></summary>
+
+Selective, fragmented, optional, multi-query, and empty-match traversal patterns.
+
+![Query Benchmarks](assets/charts/family_query.svg)
+
+<details>
+<summary>View exact ns/entity tables (6 workloads)</summary>
+
+#### `read_fragmented`
+
+Read-only scan of 2 components under `dense`, `modular`, `sparse`, and `random` presence.
+
+| Entities | Layout | `nagara_ecs` | `hecs` | `bevy_ecs` | `shipyard` | `flecs` |
+|---:|---|---:|---:|---:|---:|---:|
+| 1,000 | `dense` | 1.57 | 1.29 | **1.05** | 5.74 | 1.86 |
+| 1,000 | `modular` | 1.33 | 0.74 | **0.57** | 3.32 | 1.35 |
+| 1,000 | `random` | 0.76 | 0.49 | **0.31** | 2.52 | 1.10 |
+| 1,000 | `sparse` | 1.32 | 0.76 | **0.57** | 3.41 | 1.36 |
+| 10,000 | `dense` | 1.46 | 1.04 | **1.03** | 5.66 | 1.11 |
+| 10,000 | `modular` | 1.25 | 0.53 | **0.52** | 3.23 | 0.60 |
+| 10,000 | `random` | 0.79 | 0.28 | **0.26** | 4.22 | 0.34 |
+| 10,000 | `sparse` | 1.29 | 0.53 | **0.52** | 3.24 | 0.59 |
+| 100,000 | `dense` | 1.47 | **1.05** | 1.16 | 5.82 | 1.15 |
+| 100,000 | `modular` | 1.28 | **0.51** | 0.55 | 3.27 | 0.54 |
+| 100,000 | `random` | 0.87 | **0.26** | 0.27 | 4.50 | 0.29 |
+| 100,000 | `sparse` | 1.35 | **0.51** | 0.56 | 3.31 | 0.56 |
+
+#### `read_fragmented_block`
+
+Contiguous block/slice scan under `dense`, `modular`, `sparse`, and `random` presence (`nagara_ecs` & `flecs`).
+
+| Entities | Layout | `nagara_ecs` | `hecs` | `bevy_ecs` | `shipyard` | `flecs` |
+|---:|---|---:|---:|---:|---:|---:|
+| 1,000 | `dense` | **1.20** | — | — | — | 1.88 |
+| 1,000 | `modular` | 2.59 | — | — | — | **1.38** |
+| 1,000 | `random` | 1.12 | — | — | — | **1.12** |
+| 1,000 | `sparse` | 1.50 | — | — | — | **1.38** |
+| 10,000 | `dense` | 1.13 | — | — | — | **1.10** |
+| 10,000 | `modular` | 2.53 | — | — | — | **0.60** |
+| 10,000 | `random` | 1.27 | — | — | — | **0.34** |
+| 10,000 | `sparse` | 2.07 | — | — | — | **0.59** |
+| 100,000 | `dense` | 1.16 | — | — | — | **1.12** |
+| 100,000 | `modular` | 2.55 | — | — | — | **0.54** |
+| 100,000 | `random` | 1.61 | — | — | — | **0.29** |
+| 100,000 | `sparse` | 2.66 | — | — | — | **0.55** |
+
+#### `read_filtered`
+
+Read-only scan of `(C0, C1)` excluding entities carrying `C2` (50% decoy).
+
+| Entities | `nagara_ecs` | `hecs` | `bevy_ecs` | `shipyard` | `flecs` |
+|---:|---:|---:|---:|---:|---:|
+| 1,000 | 1.38 | 0.78 | **0.56** | 3.13 | 1.41 |
+| 10,000 | 1.30 | 0.54 | **0.52** | 2.97 | 0.60 |
+| 100,000 | 1.33 | **0.51** | 0.59 | 3.47 | 0.60 |
+
+#### `read_optional`
+
+Read-only scan of `(C0, Option<&C1>)` where `C1` is present on 50% of entities.
+
+| Entities | `nagara_ecs` | `hecs` | `bevy_ecs` | `shipyard` | `flecs` |
+|---:|---:|---:|---:|---:|---:|
+| 1,000 | 2.49 | 2.57 | 2.33 | **1.79** | 2.00 |
+| 10,000 | 2.40 | 2.30 | 2.27 | 1.75 | **1.12** |
+| 100,000 | 2.42 | 2.27 | 2.31 | 1.82 | **1.07** |
+
+#### `unused_query`
+
+Prepared query matching 0 entities (`C0` with absent `C7`) over `N` live entities.
+
+| Entities | `nagara_ecs` | `hecs` | `bevy_ecs` | `shipyard` | `flecs` |
+|---:|---:|---:|---:|---:|---:|
+| 1,000 | 0.0600 | 0.17 | **0.0320** | 0.20 | 0.57 |
+| 10,000 | **0.0080** | 0.0218 | 0.0120 | 0.0230 | 0.0587 |
+| 100,000 | 0.0008* | 0.0034* | 0.0040* | 0.0038* | 0.0121* |
+
+#### `multi_query`
+
+Three sequential queries per pass (`C0`, `C1`, and `(C0, C1)`) over `N` entities.
+
+| Entities | `nagara_ecs` | `hecs` | `bevy_ecs` | `shipyard` | `flecs` |
+|---:|---:|---:|---:|---:|---:|
+| 1,000 | 4.56 | 7.42 | **3.11** | 7.65 | 4.52 |
+| 10,000 | 4.40 | 6.92 | **3.04** | 7.66 | 3.18 |
+| 100,000 | 4.41 | 6.87 | 3.32 | 7.91 | **3.16** |
+
+</details>
+
+</details>
+
+<details>
+<summary><strong>Tracking</strong> — <code>read_changed</code></summary>
+
+Opt-in change-detection query filtering (`Changed<T>`).
+
+![Tracking Benchmarks](assets/charts/family_tracking.svg)
+
+<details>
+<summary>View exact ns/entity tables (1 workload)</summary>
+
+#### `read_changed`
+
+Read-only scan filtered by `Changed<C0>` with 10% of 64-slot blocks modified.
+
+| Entities | `nagara_ecs` | `hecs` | `bevy_ecs` | `shipyard` | `flecs` |
+|---:|---:|---:|---:|---:|---:|
+| 1,000 | 0.35* | — | 1.29* | — | — |
+| 10,000 | **0.23** | — | 0.71 | — | — |
+| 100,000 | **0.23** | — | 0.75 | — | — |
+
+</details>
+
+</details>
+
+<details>
+<summary><strong>Structural Iteration</strong> — <code>iter_despawn_10pct</code></summary>
+
+Iterating entities while performing mid-loop structural mutations (`despawn`).
+
+![Structural Iteration Benchmarks](assets/charts/family_structural_iter.svg)
+
+<details>
+<summary>View exact ns/entity tables (1 workload)</summary>
+
+#### `iter_despawn_10pct`
+
+Iterate `(C0, C1)`, despawning 10% of matching entities and mutating survivors (`Query::entities` on `nagara_ecs`).
+
+| Entities | `nagara_ecs` | `hecs` | `bevy_ecs` | `shipyard` | `flecs` |
+|---:|---:|---:|---:|---:|---:|
+| 1,000 | 29.98* | 6.03* | 11.48* | 13.26* | 18.02* |
+| 10,000 | 29.72 | **5.51** | 10.46 | 13.26 | 12.65 |
+| 100,000 | 30.49 | **5.66** | 12.73 | 13.70 | 14.82 |
+
+</details>
+
+</details>
+
+<details>
+<summary><strong>Parallel</strong> — <code>par_write_components</code>, <code>par_write_heavy</code>, <code>par_write_heavy_block</code>, <code>par_read_heavy</code></summary>
+
+Multi-threaded query scaling across all available worker threads (unpinned).
+
+![Parallel Benchmarks](assets/charts/family_parallel.svg)
+
+<details>
+<summary>View exact ns/entity tables (4 workloads)</summary>
+
+#### `par_write_components`
+
+Multi-threaded mutable update of `(C0, C1)` across all worker threads.
+
+| Entities | `nagara_ecs` | `hecs` | `bevy_ecs` | `shipyard` | `flecs` |
+|---:|---:|---:|---:|---:|---:|
+| 1,000 | 0.63* | — | 7.21* | 40.96* | 86.92* |
+| 10,000 | 7.20 | — | **1.32** | 9.60 | 8.48 |
+| 100,000 | 0.91 | — | **0.91** | 2.33 | 1.43 |
+
+#### `par_write_heavy`
+
+Multi-threaded compute-heavy mutable update across `N` entities.
+
+| Entities | Types (`T`) | `nagara_ecs` | `hecs` | `bevy_ecs` | `shipyard` | `flecs` |
+|---:|---:|---:|---:|---:|---:|---:|
+| 1,000 | — | 157.41* | — | 75.35* | 87.10* | 107.29* |
+| 1,000 | 64 | **85.14** | — | 193.14 | 116.01 | 117.08 |
+| 1,000 | 256 | 85.78* | — | 742.49* | 114.74* | 152.38* |
+| 1,000 | 512 | 86.64* | — | 666.44* | 132.34* | 189.93* |
+| 1,000 | 1024 | **87.16** | — | 849.61 | 145.28 | 248.08 |
+| 10,000 | — | 34.26 | — | 43.16 | 39.41 | **30.16** |
+| 10,000 | 64 | **21.56** | — | 41.20 | 30.19 | 29.58 |
+| 10,000 | 256 | **24.23** | — | 145.50 | 32.93 | 33.61 |
+| 10,000 | 512 | **24.45** | — | 255.27 | 34.76 | 43.11 |
+| 10,000 | 1024 | **24.99** | — | 407.76 | 36.21 | 48.72 |
+| 100,000 | — | 27.64 | — | 28.50 | 29.04 | **22.94** |
+| 100,000 | 64 | **15.41** | — | 21.42 | 21.58 | 19.93 |
+| 100,000 | 256 | **15.75** | — | 24.45 | 21.50 | 20.41 |
+| 100,000 | 512 | **15.54** | — | 31.72 | 21.78 | 21.60 |
+| 100,000 | 1024 | **15.63** | — | 62.18 | 21.66 | 22.89 |
+
+#### `par_write_heavy_block`
+
+Multi-threaded compute-heavy contiguous block write (`nagara_ecs` & `flecs`).
+
+| Entities | `nagara_ecs` | `hecs` | `bevy_ecs` | `shipyard` | `flecs` |
+|---:|---:|---:|---:|---:|---:|
+| 1,000 | 157.30 | — | — | — | **107.02** |
+| 10,000 | 33.69 | — | — | — | **30.10** |
+| 100,000 | 26.91 | — | — | — | **22.50** |
+
+#### `par_read_heavy`
+
+Multi-threaded compute-heavy read reduction across `N` entities.
+
+| Entities | Types (`T`) | `nagara_ecs` | `hecs` | `bevy_ecs` | `shipyard` | `flecs` |
+|---:|---:|---:|---:|---:|---:|---:|
+| 1,000 | — | 163.16* | — | 87.69* | 94.97* | 110.62* |
+| 1,000 | 64 | 133.73 | — | 193.17 | 117.57 | **116.48** |
+| 1,000 | 256 | 134.32* | — | 719.26* | 140.84* | 159.45* |
+| 1,000 | 512 | **135.12** | — | 685.73 | 140.58 | 202.16 |
+| 1,000 | 1024 | **135.35** | — | 827.26 | 147.55 | 254.30 |
+| 10,000 | — | 34.85 | — | 43.30 | 39.67 | **34.82** |
+| 10,000 | 64 | **26.11** | — | 39.36 | 33.27 | 28.31 |
+| 10,000 | 256 | **27.60** | — | 146.76 | 31.92 | 32.82 |
+| 10,000 | 512 | **28.42** | — | 263.32 | 35.09 | 40.76 |
+| 10,000 | 1024 | **29.40** | — | 412.24 | 36.42 | 45.69 |
+| 100,000 | — | 27.86 | — | 28.63 | 29.32 | **27.49** |
+| 100,000 | 64 | 19.80* | — | 21.30* | 21.61* | 19.56* |
+| 100,000 | 256 | 20.25 | — | 24.39 | 21.77 | **19.88** |
+| 100,000 | 512 | **19.86** | — | 31.49 | 21.67 | 20.78 |
+| 100,000 | 1024 | **19.86** | — | 60.67 | 21.76 | 22.16 |
+
+</details>
+
+</details>
+
+<details>
+<summary><strong>Lookup</strong> — <code>random_entity_get</code>, <code>random_entity_write</code></summary>
+
+Random-access component read and write by entity handle in shuffled order.
+
+![Lookup Benchmarks](assets/charts/family_lookup.svg)
+
+<details>
+<summary>View exact ns/entity tables (2 workloads)</summary>
+
+#### `random_entity_get`
+
+Random-access `C0` read by `Entity` handle in deterministic shuffled order.
+
+| Entities | `nagara_ecs` | `hecs` | `bevy_ecs` | `shipyard` | `flecs` |
+|---:|---:|---:|---:|---:|---:|
+| 1,000 | 11.55 | 20.43 | **7.50** | 48.02 | 64.75 |
+| 10,000 | 13.78 | 23.19 | **12.47** | 48.62 | 73.71 |
+| 100,000 | **19.96** | 33.96 | 23.80 | 59.08 | 94.00 |
+
+#### `random_entity_write`
+
+Random-access `C0` mutable update by `Entity` handle in deterministic shuffled order.
+
+| Entities | `nagara_ecs` | `hecs` | `bevy_ecs` | `shipyard` | `flecs` |
+|---:|---:|---:|---:|---:|---:|
+| 1,000 | 19.49 | 19.96 | **14.63** | 43.86 | 68.41 |
+| 10,000 | **17.70** | 22.44 | 23.08 | 44.35 | 76.06 |
+| 100,000 | **23.81** | 32.67 | 37.50 | 53.58 | 96.99 |
+
+</details>
+
+</details>
+
+## Running Benchmarks
+
+```sh
+cargo build --release
+
+# Fast probe run (3 samples, 1 warmup, 1 round)
+cargo run --release -- --family read --workload read_components --entities 10000 --components 2 --protocol probe
+
+# Full quiet-host sweep + report (Linux, macOS, Windows)
+python3 scripts/run_sweep.py --report
+
+# Refresh README and SVG charts from results/report/
+python3 scripts/generate_readme.py
+```
+
+<details>
+<summary>Prerequisites &amp; CLI options</summary>
 
 ### Prerequisites
 
@@ -29,32 +718,10 @@ Standalone, reproducible benchmark suite comparing [`nagara_ecs`](https://github
   - **macOS:** `xcode-select --install`
   - **Windows:** Visual Studio C++ Build Tools + LLVM (with `LIBCLANG_PATH` set to the LLVM `bin` directory)
 
-### Running Benchmarks
-
-```sh
-cargo build --release
-
-# Fast probe run (3 samples, 1 warmup, 1 round)
-cargo run --release -- \
-  --family iteration \
-  --workload read_components \
-  --entities 10000 \
-  --components 2 \
-  --protocol probe
-
-# Full quiet-host sweep + report (works on Linux, macOS, and Windows)
-python3 scripts/run_sweep.py --report
-
-# Fast screening sweep across all 22 workloads
-python3 scripts/run_sweep.py --protocol probe --output-dir results/probe --report
-```
-
-On Linux, `./scripts/run-frameworks-sweep.sh` runs the same 42-step sweep using `taskset` when available; refresh this README from `results/report/` with `python3 scripts/generate_readme.py`.
-
 ### CLI Options
 
 - `--manifest <path>`: path to matrix manifest (default `matrix.toml`)
-- `--family <name>`: `creation | mutation | iteration | write | parallel | lookup`
+- `--family <name>`: `creation | mutation | despawn | read | write | query | tracking | structural_iter | parallel | lookup`
 - `--workload <name>`: single workload inside `--family`
 - `--entities <n>`: entities per cell (default `100000`)
 - `--components <list>`: comma-separated arities (e.g. `1,2,4,8`)
@@ -68,531 +735,53 @@ On Linux, `./scripts/run-frameworks-sweep.sh` runs the same 42-step sweep using 
 - `--core <n>`: recorded pinned core (default from `matrix.toml`)
 - `--list-workloads` / `--print-pinned-core` / `--help`
 
-## Compared Frameworks
+</details>
 
-| Framework | Crate & Version | Role | Storage Model |
-|---|---|---|---|
-| `nagara_ecs` | `nagara_ecs 0.1.0` | `subject` | Inverted Hierarchical Bitmap (256-slot pages) |
-| `hecs` | `hecs 0.11.2` | `gate` | Archetype |
-| `bevy_ecs` | `bevy_ecs 0.20.0` | `gate` | Archetype / table + opt-in `SparseSet` |
-| `shipyard` | `shipyard 0.11.5` | `gate` | Sparse set + grouping |
-| `flecs` | `flecs_ecs 0.2.2` | `gate` | Archetype / table (C `flecs`) |
-
-See [`matrix.toml`](matrix.toml) for capability descriptors and [`FAIRNESS.md`](FAIRNESS.md) for the sampling, interleaving, and validity rules.
-
-## Leaderboards (Speed & Memory Footprint)
-
-- **Run:** `2026-11-28 13:42:42 UTC` · `checklist_revision = v1` · `commit = e6a96d8`
-- **Host:** Intel(R) Core(TM) i5-8300H CPU @ 2.30GHz (`linux x86_64`), `rustc 1.99.1 (58cf8f9c3 2026-10-13)`, `system` allocator, pinned core `2` for single-core runs
-- **Coverage:** `231` cells (`3465` raw rows), `211` gate-valid, `0` count mismatches (`20` cells flagged for instability only)
-
-### How to Read the Leaderboards
-
-- **Lanes:**
-  - `base`: standard single-threaded workloads (`T = 1` registered type set).
-  - `block`: contiguous block/slice iteration (`nagara_ecs` & `flecs` only).
-  - `types`: wide-registry scaling across `T = 64, 256, 512, 1024` distinct registered component types (`C = 2`).
-  - `types+block`: contiguous block/slice iteration across `T = 64..1024` registered types.
-  - `parallel`: multi-threaded queries across all worker threads (unpinned).
-  - `block+parallel`: multi-threaded contiguous block/slice iteration (`nagara_ecs` & `flecs` only).
-  - `types+parallel`: multi-threaded queries across `T = 64..1024` registered types.
-- **Why some cells show `—` or `n/a`:**
-  - `—`: an arm is omitted from a lane when it does not implement every workload in that group, because family leaderboards only rank the **common set of supported arms** across all valid configs in the group (for example, `iteration [base]` includes `read_changed`, which only `nagara_ecs` and `bevy_ecs` support; `block` lanes are supported only by `nagara_ecs` and `flecs`; `parallel` lanes exclude `hecs`). See [Results by Workload](#results-by-workload) to compare all 5 arms on individual workloads.
-  - `n/a`: `flecs` uses its bundled C allocator, bypassing Rust's `GlobalAlloc`, so heap allocations and live bytes are not observable and are never treated as `0`.
-
-### Speed Leaderboard by Family & ECS (geometric mean ratio, lower is better)
-
-| Family / Lane | Configs | `nagara_ecs` | `hecs` | `bevy_ecs` | `shipyard` | `flecs` |
-|---|---:|---:|---:|---:|---:|---:|
-| `creation [base]` | 21 | 1.376 | 1.084 | 2.074 | **1.000** | 4.070 |
-| `creation [types]` | 12 | 1.750 | 1.080 | 1.959 | **1.000** | 3.213 |
-| `mutation [base]` | 29 | **1.000** | 1.793 | 3.457 | 1.804 | 5.735 |
-| `mutation [types]` | 12 | 14.089 | **1.000** | 3.955 | 129.848 | 2.480 |
-| `iteration [base]` | 34 | 1.017 | — | **1.000** | — | — |
-| `iteration [block]` | 15 | 1.459 | — | — | — | **1.000** |
-| `iteration [types]` | 12 | **1.000** | 2.153 | 2.469 | 1.479 | 1.279 |
-| `iteration [types+block]` | 11 | **1.000** | — | — | — | 2.000 |
-| `write [base]` | 8 | 1.703 | 1.243 | 1.661 | 5.430 | **1.000** |
-| `write [block]` | 3 | **1.000** | — | — | — | 1.146 |
-| `write [types]` | 12 | **1.000** | 1.860 | 2.000 | 1.109 | 1.115 |
-| `write [types+block]` | 10 | **1.000** | — | — | — | 1.984 |
-| `parallel [parallel]` | 6 | 1.000 | — | 1.014 | 1.443 | **1.000** |
-| `parallel [block+parallel]` | 3 | 1.188 | — | — | — | **1.000** |
-| `parallel [types+parallel]` | 20 | **1.000** | — | 3.746 | 1.223 | 1.302 |
-| `lookup [base]` | 3 | **1.000** | 1.797 | 1.001 | 3.686 | 5.776 |
-
-### Memory Footprint Leaderboard by Family & ECS (live heap `bytes/entity`, geometric mean ratio, lower is better)
-
-`flecs` delegates to its bundled C allocator (`n/a`, excluded from Rust `GlobalAlloc` memory tracking); single-participant block-only lanes are omitted here and kept in [`leaderboard.csv`](results/report/leaderboard.csv).
-
-| Family / Lane | Configs | `nagara_ecs` | `hecs` | `bevy_ecs` | `shipyard` | `flecs` |
-|---|---:|---:|---:|---:|---:|---:|
-| `creation [base]` | 21 | **1.000** | 1.101 | 2.711 | 1.348 | n/a |
-| `creation [types]` | 12 | 10.758 | **1.000** | 2.966 | 2.250 | n/a |
-| `mutation [base]` | 29 | **1.000** | 1.058 | 3.384 | 1.467 | n/a |
-| `mutation [types]` | 12 | 9.760 | **1.000** | 3.315 | 2.064 | n/a |
-| `iteration [base]` | 34 | **1.000** | — | 2.635 | — | n/a |
-| `iteration [types]` | 12 | 10.713 | **1.000** | 2.954 | 2.240 | n/a |
-| `write [base]` | 8 | **1.000** | 1.029 | 2.342 | 1.932 | n/a |
-| `write [types]` | 12 | 10.713 | **1.000** | 2.954 | 2.240 | n/a |
-| `parallel [parallel]` | 6 | **1.000** | — | 2.976 | 1.982 | n/a |
-| `parallel [types+parallel]` | 20 | 4.121 | — | 1.041 | **1.000** | n/a |
-| `lookup [base]` | 3 | **1.000** | 1.104 | 2.397 | 1.622 | n/a |
-
-### Key Trade-offs
-
-- **Live memory:** `nagara_ecs` has the lowest live heap bytes/entity in **13 of 23** ranked groups on dense workloads; wider type registries (`T=64..1024`) trade higher live bytes for `O(1)` bitmask iteration and parallel scaling.
-- **`spawn_batch` semantics:** `nagara_ecs::World::spawn_batch` returns `Vec<Entity>`, whereas `hecs`, `bevy_ecs`, and `shipyard` return lazy iterators consumed via `.count()` (see [`FAIRNESS.md`](FAIRNESS.md)).
-- **`flecs` allocator:** `flecs_ecs` uses its bundled C allocator, which is invisible to Rust's `GlobalAlloc` (`n/a` in allocation/memory tables).
-
-Full report and raw/derived CSVs: [`results/report/report.md`](results/report/report.md) ([`timings.csv`](results/report/timings.csv), [`memory.csv`](results/report/memory.csv), [`leaderboard.csv`](results/report/leaderboard.csv), [`issues.csv`](results/report/issues.csv), [`rounds.csv`](results/report/rounds.csv)).
-
-## Workload Families & Definitions
+<details>
+<summary>Workload definitions (27 workloads across 10 families)</summary>
 
 - **`creation` (Creation):** Entity allocation and initial component population from an empty world.
-- **`mutation` (Mutation):** Structural transitions: adding components, removing components, churn, and full entity teardown.
-- **`iteration` (Iteration):** Read-only query scan throughput across dense, fragmented, filtered, changed, empty, and multi-query patterns.
+- **`mutation` (Mutation):** Per-entity structural transitions: adding and removing components.
+- **`despawn` (Despawn):** Full-world and filtered entity teardown.
+- **`read` (Read):** Linear read-only component scan throughput across dense and wide-type worlds.
 - **`write` (Write):** Single-threaded mutable query throughput updating component payloads in place.
+- **`query` (Query):** Selective, fragmented, optional, multi-query, and empty-match traversal patterns.
+- **`tracking` (Tracking):** Opt-in change-detection query filtering (`Changed<T>`).
+- **`structural_iter` (Structural Iteration):** Iterating entities while performing mid-loop structural mutations (`despawn`).
 - **`parallel` (Parallel):** Multi-threaded query scaling across all available worker threads (unpinned).
-- **`lookup` (Lookup):** Random-access component lookup by entity handle in shuffled order.
+- **`lookup` (Lookup):** Random-access component read and write by entity handle in shuffled order.
 
 | Family | Workload | Axes | What is measured |
 |---|---|---|---|
-| `creation` | [`spawn_empty`](#spawn_empty) | `N` | Spawn `N` empty entities with zero components. |
-| `creation` | [`spawn_bundle`](#spawn_bundle) | `N`, `C`, `T` | Spawn `N` entities one-by-one with a `C`-component bundle (`T=1` or across `T` registered types). |
-| `creation` | [`spawn_batch`](#spawn_batch) | `N`, `C` | Batch-spawn `N` entities with `C` components in a single batch call. |
-| `mutation` | [`add_components`](#add_components) | `N`, `C` | Add `C` components one-by-one to `N` existing empty entities. |
-| `mutation` | [`remove_components`](#remove_components) | `N`, `C` | Remove `C` components one-by-one from `N` entities. |
-| `mutation` | [`add_remove_c2`](#add_remove_c2) | `N` | Add `C1` then remove `C1` on `N` entities carrying `C0` (structural churn). |
-| `mutation` | [`despawn_all_entities`](#despawn_all_entities) | `N`, `T` | Despawn all `N` entities one-by-one (`T=1` or spread across `T` registered types). |
-| `iteration` | [`read_components`](#read_components) | `N`, `C`, `T` | Read-only per-entity scan of `C` components across `N` entities (`T=1` or `T` types). |
-| `iteration` | [`read_components_block`](#read_components_block) | `N`, `T` | Read-only contiguous block/slice scan of 2 components (`nagara_ecs` & `flecs`). |
-| `iteration` | [`read_fragmented`](#read_fragmented) | `N`, `layout` | Read-only scan of 2 components under `dense`, `modular`, `sparse`, and `random` presence. |
-| `iteration` | [`read_fragmented_block`](#read_fragmented_block) | `N`, `layout` | Contiguous block/slice scan under `dense`, `modular`, `sparse`, and `random` presence (`nagara_ecs` & `flecs`). |
-| `iteration` | [`read_filtered`](#read_filtered) | `N` | Read 2 components filtered with `Without<C2>` (every second entity excluded). |
-| `iteration` | [`read_changed`](#read_changed) | `N` | Read entities matching `Changed<C0>` where 10% of 64-slot blocks are modified (`nagara_ecs` & `bevy_ecs`). |
-| `iteration` | [`unused_query`](#unused_query) | `N` | Execute a prepared query whose target component is absent from all `N` entities. |
-| `iteration` | [`multi_query`](#multi_query) | `N` | Run three prepared queries sequentially (`C0`, `C1`, and `(C0, C1)`) over `N` entities. |
-| `write` | [`write_components`](#write_components) | `N`, `C`, `T` | Single-threaded mutable per-entity scan updating `C0` from `C1..` (`T=1` or `T` types). |
-| `write` | [`write_components_block`](#write_components_block) | `N`, `T` | Single-threaded mutable block/slice scan updating `C0` (`nagara_ecs` & `flecs`). |
-| `parallel` | [`par_write_components`](#par_write_components) | `N` | Parallel mutable query updating `C0` across `N` entities (`hecs` unsupported). |
-| `parallel` | [`par_write_heavy`](#par_write_heavy) | `N`, `T` | Parallel mutable query with compute-heavy per-entity math (`T=1` or `T` types; `hecs` unsupported). |
-| `parallel` | [`par_write_heavy_block`](#par_write_heavy_block) | `N` | Parallel mutable block/slice scan with heavy per-entity math (`nagara_ecs` & `flecs`). |
-| `parallel` | [`par_read_heavy`](#par_read_heavy) | `N`, `T` | Parallel read-only reduction with heavy per-entity math (`T=1` or `T` types; `hecs` unsupported). |
-| `lookup` | [`random_entity_get`](#random_entity_get) | `N` | Random-order single-entity component lookup across all `N` live entities. |
-
-## Results by Workload
-
-Values are median **`ns/entity`** across 3 measured rounds (after 1 discarded warmup round; lower is better). **Bold** marks the fastest gate-valid arm per row; `*` marks cells flagged for instability; `—` means unsupported by that arm.
-
-### Creation
-
-Entity allocation and initial component population from an empty world.
-
-#### `spawn_empty`
-
-Spawn `N` empty entities with zero components.
-
-| Entities | `nagara_ecs` | `hecs` | `bevy_ecs` | `shipyard` | `flecs` |
-|---:|---:|---:|---:|---:|---:|
-| 1,000 | 15.75 | **14.47** | 34.39 | 15.34 | 36.53 |
-| 10,000 | 16.04 | **14.40** | 51.49 | 15.06 | 41.55 |
-| 100,000 | 20.93 | **13.72** | 59.11 | 14.38 | 34.29 |
-
-#### `spawn_bundle`
-
-Spawn `N` entities one-by-one with a `C`-component bundle (`T=1` or across `T` registered types).
-
-| Entities | Types (`T`) | Components (`C`) | `nagara_ecs` | `hecs` | `bevy_ecs` | `shipyard` | `flecs` |
-|---:|---:|---:|---:|---:|---:|---:|---:|
-| 1,000 | 1 | 1 | 35.88 | **22.03** | 46.85 | 36.10 | 238.85 |
-| 1,000 | 1 | 2 | 45.79 | **33.35** | 51.89 | 60.78 | 430.75 |
-| 1,000 | 1 | 4 | 65.37 | **53.67** | 62.53 | 108.03 | 791.09 |
-| 1,000 | 1 | 8 | 118.32 | 107.39 | **86.90** | 203.27 | 1773.72 |
-| 1,000 | 64 | 2 | **110.22** | 190.26 | 374.46 | 216.71 | 798.57 |
-| 1,000 | 256 | 2 | 854.85 | 454.22 | 810.02 | **305.12** | 1244.77 |
-| 1,000 | 512 | 2 | 1231.83 | 682.24 | 2015.33 | **280.43** | 1512.70 |
-| 1,000 | 1024 | 2 | 1546.34 | 1126.34 | 5660.48 | **215.57** | 2142.07 |
-| 10,000 | 1 | 1 | 36.21 | **21.48** | 65.18 | 35.98 | 191.21 |
-| 10,000 | 1 | 2 | 45.82 | **32.32** | 76.29 | 58.90 | 375.23 |
-| 10,000 | 1 | 4 | 64.13 | **54.02** | 93.22 | 128.58 | 746.69 |
-| 10,000 | 1 | 8 | **116.71** | 136.53 | 140.45 | 254.31 | 1663.56 |
-| 10,000 | 64 | 2 | **129.65** | 141.91 | 208.55 | 188.49 | 592.83 |
-| 10,000 | 256 | 2 | 384.40 | **228.21** | 345.90 | 285.76 | 673.99 |
-| 10,000 | 512 | 2 | 424.51 | **258.70** | 449.94 | 322.25 | 742.37 |
-| 10,000 | 1024 | 2 | 489.80 | **335.68** | 689.96 | 387.61 | 850.36 |
-| 100,000 | 1 | 1 | 40.45 | **20.89** | 65.63 | 35.86 | 183.13 |
-| 100,000 | 1 | 2 | 49.94* | 50.21* | 78.47* | 77.93* | 365.44* |
-| 100,000 | 1 | 4 | **67.96** | 78.46 | 99.58 | 136.89 | 738.61 |
-| 100,000 | 1 | 8 | 141.58* | 146.66* | 165.96* | 267.77* | 1655.90* |
-| 100,000 | 64 | 2 | 179.91 | **134.18** | 171.72 | 169.56 | 572.38 |
-| 100,000 | 256 | 2 | 576.71 | **211.95** | 252.37 | 254.02 | 633.34 |
-| 100,000 | 512 | 2 | 631.77 | **219.69** | 286.36 | 285.40 | 656.39 |
-| 100,000 | 1024 | 2 | 745.99 | **238.75** | 365.33 | 334.87 | 682.95 |
-
-#### `spawn_batch`
-
-Batch-spawn `N` entities with `C` components in a single batch call.
-
-| Entities | Components (`C`) | `nagara_ecs` | `hecs` | `bevy_ecs` | `shipyard` | `flecs` |
-|---:|---:|---:|---:|---:|---:|---:|
-| 1,000 | 1 | 20.24 | 11.95 | 18.87 | **3.31** | 52.21 |
-| 1,000 | 2 | 28.15* | 20.12* | 22.68* | 7.47* | 75.67* |
-| 1,000 | 4 | 42.98 | 39.88 | 30.39 | **14.67** | 119.19 |
-| 1,000 | 8 | 73.90* | 91.88* | 47.74* | 27.96* | 155.65* |
-| 10,000 | 1 | 19.86* | 11.64* | 32.69* | 3.35* | 29.37* |
-| 10,000 | 2 | 27.57 | 20.23 | 21.32 | **7.19** | 25.36 |
-| 10,000 | 4 | 42.18 | 39.57 | 28.32 | **13.29** | 35.33 |
-| 10,000 | 8 | 71.81 | 90.08 | 74.11 | **52.56** | 88.86 |
-| 100,000 | 1 | 24.08 | 11.65 | 32.68 | **3.29** | 30.56 |
-| 100,000 | 2 | 31.73 | 20.27 | 40.43 | **7.04** | 32.40 |
-| 100,000 | 4 | 46.13 | **39.26** | 64.59 | 40.09 | 50.12 |
-| 100,000 | 8 | 75.76* | 90.14* | 43.75* | 30.22* | 27.27* |
-
-### Mutation
-
-Structural transitions: adding components, removing components, churn, and full entity teardown.
-
-#### `add_components`
-
-Add `C` components one-by-one to `N` existing empty entities.
-
-| Entities | Components (`C`) | `nagara_ecs` | `hecs` | `bevy_ecs` | `shipyard` | `flecs` |
-|---:|---:|---:|---:|---:|---:|---:|
-| 1,000 | 1 | **19.88** | 30.48 | 51.03 | 34.17 | 205.37 |
-| 1,000 | 2 | **36.67** | 69.27 | 105.46 | 72.62 | 392.38 |
-| 1,000 | 4 | **72.96** | 212.78 | 240.04 | 140.85 | 775.94 |
-| 1,000 | 8 | **149.29** | 805.75 | 581.43 | 296.40 | 1782.27 |
-| 10,000 | 1 | **18.66** | 30.10 | 61.33 | 33.37 | 166.30 |
-| 10,000 | 2 | **36.21** | 69.06 | 115.47 | 66.40 | 334.38 |
-| 10,000 | 4 | **72.24** | 228.78 | 257.31 | 155.41 | 708.47 |
-| 10,000 | 8 | **148.11** | 854.75 | 617.41 | 339.60 | 1646.02 |
-| 100,000 | 1 | **18.52** | 28.95 | 64.46 | 32.49 | 161.06 |
-| 100,000 | 2 | **36.10** | 78.76 | 125.59 | 83.46 | 326.17 |
-| 100,000 | 4 | **72.13** | 232.70 | 268.52 | 165.04 | 702.94 |
-| 100,000 | 8 | **151.54** | 840.32 | 619.81 | 344.89 | 1633.84 |
-
-#### `remove_components`
-
-Remove `C` components one-by-one from `N` entities.
-
-| Entities | Components (`C`) | `nagara_ecs` | `hecs` | `bevy_ecs` | `shipyard` | `flecs` |
-|---:|---:|---:|---:|---:|---:|---:|
-| 1,000 | 1 | **13.27** | 26.90 | 60.76 | 20.17 | 77.17 |
-| 1,000 | 2 | **27.12** | 61.65 | 123.64 | 41.46 | 176.24 |
-| 1,000 | 4 | **55.86** | 171.93 | 277.90 | 83.22 | 416.07 |
-| 1,000 | 8 | **113.97** | 572.08 | 686.14 | 178.12 | 1042.89 |
-| 10,000 | 1 | **13.28** | 26.77 | 73.37 | 20.24 | 80.62 |
-| 10,000 | 2 | 26.52* | 61.75* | 152.84* | 41.33* | 175.50* |
-| 10,000 | 4 | **54.84** | 175.56 | 318.28 | 87.76 | 403.59 |
-| 10,000 | 8 | **111.64** | 575.89 | 742.02 | 181.17 | 1036.83 |
-| 100,000 | 1 | **13.37** | 27.11 | 75.68 | 20.48 | 72.03 |
-| 100,000 | 2 | **26.99** | 61.94 | 149.25 | 41.09 | 165.96 |
-| 100,000 | 4 | **53.99** | 171.15 | 324.41 | 89.84 | 398.45 |
-| 100,000 | 8 | **112.33** | 573.16 | 746.20 | 196.76 | 1008.70 |
-
-#### `add_remove_c2`
-
-Add `C1` then remove `C1` on `N` entities carrying `C0` (structural churn).
-
-| Entities | `nagara_ecs` | `hecs` | `bevy_ecs` | `shipyard` | `flecs` |
-|---:|---:|---:|---:|---:|---:|
-| 1,000 | **65.28** | 131.12 | 223.68 | 105.14 | 539.27 |
-| 10,000 | **65.05** | 129.91 | 231.17 | 103.37 | 483.04 |
-| 100,000 | **65.13** | 129.90 | 232.21 | 102.40 | 485.63 |
-
-#### `despawn_all_entities`
-
-Despawn all `N` entities one-by-one (`T=1` or spread across `T` registered types).
-
-| Entities | Types (`T`) | `nagara_ecs` | `hecs` | `bevy_ecs` | `shipyard` | `flecs` |
-|---:|---:|---:|---:|---:|---:|---:|
-| 1,000 | 1 | 26.62 | **17.25** | 45.60 | 55.53 | 51.34 |
-| 1,000 | 64 | 378.80 | **21.09** | 78.41 | 438.89 | 54.66 |
-| 1,000 | 256 | 306.53 | **24.66** | 82.83 | 2181.53 | 55.65 |
-| 1,000 | 512 | 341.93 | **24.69** | 73.77 | 5645.15 | 57.72 |
-| 1,000 | 1024 | 395.06 | **34.49** | 179.69 | 19771.42 | 51.34 |
-| 10,000 | 1 | 26.62 | **16.65** | 64.52 | 56.03 | 53.15 |
-| 10,000 | 64 | 374.43 | **21.33** | 70.33 | 480.37 | 70.64 |
-| 10,000 | 256 | 311.76 | **25.50** | 84.23 | 2126.28 | 74.95 |
-| 10,000 | 512 | 346.66 | **25.70** | 89.95 | 5828.24 | 74.51 |
-| 10,000 | 1024 | 413.26 | **28.10** | 115.44 | 20928.35 | 73.32 |
-| 100,000 | 1 | 26.44 | **16.64** | 60.38 | 56.33 | 52.35 |
-| 100,000 | 64 | 382.72 | **21.95** | 92.27 | 552.44 | 60.40 |
-| 100,000 | 256 | 353.90 | **27.30** | 128.88 | 2307.71 | 66.77 |
-| 100,000 | 512 | 388.42 | **30.26** | 139.04 | 5959.25 | 69.13 |
-| 100,000 | 1024 | 427.84 | **30.49** | 161.61 | 21611.70 | 71.59 |
-
-### Iteration
-
-Read-only query scan throughput across dense, fragmented, filtered, changed, empty, and multi-query patterns.
-
-#### `read_components`
-
-Read-only per-entity scan of `C` components across `N` entities (`T=1` or `T` types).
-
-| Entities | Types (`T`) | Components (`C`) | `nagara_ecs` | `hecs` | `bevy_ecs` | `shipyard` | `flecs` |
-|---:|---:|---:|---:|---:|---:|---:|---:|
-| 1,000 | 1 | 1 | 1.63 | **1.29** | 1.56 | 1.58 | 1.81 |
-| 1,000 | 1 | 2 | 1.60 | 1.32 | **1.31** | 5.81 | 1.94 |
-| 1,000 | 1 | 4 | 2.36 | **1.63** | 2.07 | 6.73 | 1.99 |
-| 1,000 | 1 | 8 | 4.08 | **2.28** | 3.58 | 14.97 | 2.81 |
-| 1,000 | 64 | 2 | **2.16** | 5.58 | 4.88 | 2.84 | 3.70 |
-| 1,000 | 256 | 2 | **2.58** | 18.94 | 12.33 | 2.97 | 11.48 |
-| 1,000 | 512 | 2 | 4.13 | 38.18 | 27.30 | **2.98** | 21.76 |
-| 1,000 | 1024 | 2 | 4.49 | 108.03 | 133.46 | **3.01** | 45.68 |
-| 10,000 | 1 | 1 | 1.47 | **1.04** | 1.52 | 1.52 | 1.10 |
-| 10,000 | 1 | 2 | 1.44 | **1.04** | 1.28 | 5.73 | 1.11 |
-| 10,000 | 1 | 4 | 2.23 | 1.35 | 2.04 | 6.71 | **1.14** |
-| 10,000 | 1 | 8 | 3.93 | 2.38 | 4.27 | 15.99 | **1.82** |
-| 10,000 | 64 | 2 | 1.18 | 1.35 | 1.70 | 2.64 | **0.71** |
-| 10,000 | 256 | 2 | 2.25 | 2.95 | 2.82 | 2.77 | **1.74** |
-| 10,000 | 512 | 2 | **2.32** | 5.12 | 5.77 | 3.26 | 2.73 |
-| 10,000 | 1024 | 2 | **2.42** | 11.36 | 14.21 | 4.33 | 5.41 |
-| 100,000 | 1 | 1 | 1.46 | **1.01** | 1.52 | 1.51 | 1.02 |
-| 100,000 | 1 | 2 | 1.43 | **1.01** | 1.40 | 5.86 | 1.09 |
-| 100,000 | 1 | 4 | 2.30 | 1.45 | 2.27 | 7.62 | **1.26** |
-| 100,000 | 1 | 8 | 4.78 | 3.00 | 5.31 | 20.03 | **2.83** |
-| 100,000 | 64 | 2 | 2.41 | 0.88 | 1.57 | 5.02 | **0.52** |
-| 100,000 | 256 | 2 | 2.45 | 1.21 | 1.98 | 5.35 | **1.00** |
-| 100,000 | 512 | 2 | 2.47 | 1.89 | 2.58 | 5.39 | **1.33** |
-| 100,000 | 1024 | 2 | 2.46 | 2.72 | 4.05 | 5.40 | **1.97** |
-
-#### `read_components_block`
-
-Read-only contiguous block/slice scan of 2 components (`nagara_ecs` & `flecs`).
-
-| Entities | Types (`T`) | `nagara_ecs` | `hecs` | `bevy_ecs` | `shipyard` | `flecs` |
-|---:|---:|---:|---:|---:|---:|---:|
-| 1,000 | 1 | **1.25** | — | — | — | 1.90 |
-| 1,000 | 64 | **1.43** | — | — | — | 4.14 |
-| 1,000 | 256 | **2.11** | — | — | — | 12.90 |
-| 1,000 | 512 | **3.34** | — | — | — | 24.37 |
-| 1,000 | 1024 | **3.72** | — | — | — | 50.78 |
-| 10,000 | 1 | 1.13 | — | — | — | **1.10** |
-| 10,000 | 64 | **0.68** | — | — | — | 0.73 |
-| 10,000 | 256 | 1.55* | — | — | — | 2.60* |
-| 10,000 | 512 | **1.64** | — | — | — | 3.09 |
-| 10,000 | 1024 | **1.78** | — | — | — | 6.09 |
-| 100,000 | 1 | 1.13 | — | — | — | **1.10** |
-| 100,000 | 64 | 1.51 | — | — | — | **0.58** |
-| 100,000 | 256 | 1.87 | — | — | — | **1.03** |
-| 100,000 | 512 | 1.87 | — | — | — | **1.36** |
-| 100,000 | 1024 | **1.85** | — | — | — | 2.05 |
-
-#### `read_fragmented`
-
-Read-only scan of 2 components under `dense`, `modular`, `sparse`, and `random` presence.
-
-| Entities | Layout | `nagara_ecs` | `hecs` | `bevy_ecs` | `shipyard` | `flecs` |
-|---:|---|---:|---:|---:|---:|---:|
-| 1,000 | `dense` | 1.83 | **1.27** | 1.56 | 6.28 | 1.89 |
-| 1,000 | `modular` | 2.04 | **0.78** | 0.81 | 3.30 | 1.35 |
-| 1,000 | `random` | 1.20* | 0.50* | 0.43* | 2.85* | 1.10* |
-| 1,000 | `sparse` | 2.08 | **0.77** | 0.82 | 3.39 | 1.35 |
-| 10,000 | `dense` | 1.66 | **1.04** | 1.52 | 6.18 | 1.10 |
-| 10,000 | `modular` | 1.99 | **0.54** | 0.77 | 3.24 | 0.60 |
-| 10,000 | `random` | 1.20 | **0.28** | 0.39 | 4.42 | 0.34 |
-| 10,000 | `sparse` | 2.00 | **0.53** | 0.76 | 3.24 | 0.59 |
-| 100,000 | `dense` | 1.66 | **1.01** | 1.64 | 6.31 | 1.09 |
-| 100,000 | `modular` | 1.98 | **0.51** | 0.78 | 3.25 | 0.52 |
-| 100,000 | `random` | 1.23 | **0.26** | 0.39 | 4.69 | 0.27 |
-| 100,000 | `sparse` | 2.02 | **0.51** | 0.77 | 3.25 | 0.53 |
-
-#### `read_fragmented_block`
-
-Contiguous block/slice scan under `dense`, `modular`, `sparse`, and `random` presence (`nagara_ecs` & `flecs`).
-
-| Entities | Layout | `nagara_ecs` | `hecs` | `bevy_ecs` | `shipyard` | `flecs` |
-|---:|---|---:|---:|---:|---:|---:|
-| 1,000 | `dense` | **1.24** | — | — | — | 1.87 |
-| 1,000 | `modular` | 2.92 | — | — | — | **1.36** |
-| 1,000 | `random` | 1.28 | — | — | — | **1.10** |
-| 1,000 | `sparse` | 1.66 | — | — | — | **1.37** |
-| 10,000 | `dense` | 1.14 | — | — | — | **1.10** |
-| 10,000 | `modular` | 2.84 | — | — | — | **0.59** |
-| 10,000 | `random` | 1.55 | — | — | — | **0.34** |
-| 10,000 | `sparse` | 2.63 | — | — | — | **0.59** |
-| 100,000 | `dense` | 1.12 | — | — | — | **1.09** |
-| 100,000 | `modular` | 2.83 | — | — | — | **0.52** |
-| 100,000 | `random` | 1.66 | — | — | — | **0.28** |
-| 100,000 | `sparse` | 2.88 | — | — | — | **0.54** |
-
-#### `read_filtered`
-
-Read 2 components filtered with `Without<C2>` (every second entity excluded).
-
-| Entities | `nagara_ecs` | `hecs` | `bevy_ecs` | `shipyard` | `flecs` |
-|---:|---:|---:|---:|---:|---:|
-| 1,000 | 2.09 | **0.78** | 0.81 | 2.98 | 1.38 |
-| 10,000 | 2.05 | **0.54** | 0.77 | 2.83 | 0.60 |
-| 100,000 | 2.07 | **0.51** | 0.84 | 3.26 | 0.58 |
-
-#### `read_changed`
-
-Read entities matching `Changed<C0>` where 10% of 64-slot blocks are modified (`nagara_ecs` & `bevy_ecs`).
-
-| Entities | `nagara_ecs` | `hecs` | `bevy_ecs` | `shipyard` | `flecs` |
-|---:|---:|---:|---:|---:|---:|
-| 1,000 | **0.37** | — | 0.75 | — | — |
-| 10,000 | **0.24** | — | 0.66 | — | — |
-| 100,000 | **0.23** | — | 0.68 | — | — |
-
-#### `unused_query`
-
-Execute a prepared query whose target component is absent from all `N` entities.
-
-| Entities | `nagara_ecs` | `hecs` | `bevy_ecs` | `shipyard` | `flecs` |
-|---:|---:|---:|---:|---:|---:|
-| 1,000 | 0.0730* | 0.17* | 0.0310* | 0.20* | 0.55* |
-| 10,000 | **0.0079** | 0.0196 | 0.0106 | 0.0236 | 0.0560 |
-| 100,000 | **0.0009** | 0.0037 | 0.0038 | 0.0036 | 0.0076 |
-
-#### `multi_query`
-
-Run three prepared queries sequentially (`C0`, `C1`, and `(C0, C1)`) over `N` entities.
-
-| Entities | `nagara_ecs` | `hecs` | `bevy_ecs` | `shipyard` | `flecs` |
-|---:|---:|---:|---:|---:|---:|
-| 1,000 | 4.64 | 7.44 | **3.61** | 7.67 | 4.46 |
-| 10,000 | 4.22 | 6.86 | 3.54 | 7.65 | **3.18** |
-| 100,000 | 4.22 | 6.85 | 3.76 | 7.86 | **3.11** |
-
-### Write
-
-Single-threaded mutable query throughput updating component payloads in place.
-
-#### `write_components`
-
-Single-threaded mutable per-entity scan updating `C0` from `C1..` (`T=1` or `T` types).
-
-| Entities | Types (`T`) | Components (`C`) | `nagara_ecs` | `hecs` | `bevy_ecs` | `shipyard` | `flecs` |
-|---:|---:|---:|---:|---:|---:|---:|---:|
-| 1,000 | 1 | 2 | 1.59 | **1.05** | 1.08 | 3.68 | 1.28 |
-| 1,000 | 1 | 4 | 2.14 | **1.42** | 1.90 | 6.71 | 1.64 |
-| 1,000 | 1 | 8 | 4.01 | **3.51** | 4.82 | 14.73 | 3.85 |
-| 1,000 | 64 | 2 | 2.72 | 5.81 | 4.86 | **2.42** | 3.92 |
-| 1,000 | 256 | 2 | 3.63 | 20.01 | 12.67 | **2.54** | 12.03 |
-| 1,000 | 512 | 2 | 5.00 | 38.68 | 27.50 | **2.58** | 22.69 |
-| 1,000 | 1024 | 2 | 5.37 | 108.42 | 167.88 | **2.56** | 47.86 |
-| 10,000 | 1 | 2 | 1.46 | 0.80 | 1.04 | 3.61 | **0.46** |
-| 10,000 | 1 | 4 | 2.02 | 1.37 | 1.87 | 7.00 | **0.75** |
-| 10,000 | 1 | 8 | 3.84 | 3.98 | 5.64 | 15.65 | **2.85** |
-| 10,000 | 64 | 2 | 1.65 | 1.39 | 1.30 | 2.30 | **0.73** |
-| 10,000 | 256 | 2 | 2.57 | 3.03 | 2.62 | 2.47 | **1.83** |
-| 10,000 | 512 | 2 | **2.66** | 5.45 | 5.56 | 2.98 | 2.90 |
-| 10,000 | 1024 | 2 | **2.80** | 11.72 | 15.58 | 3.98 | 5.59 |
-| 100,000 | 1 | 2 | 1.45 | 0.81 | 1.18 | 3.77 | **0.48** |
-| 100,000 | 1 | 4 | 2.12* | 1.43* | 2.19* | 7.72* | 0.87* |
-| 100,000 | 1 | 8 | 4.64 | 4.48 | 6.53 | 20.06 | **3.82** |
-| 100,000 | 64 | 2 | 2.78 | 0.97 | 1.32 | 4.70 | **0.60** |
-| 100,000 | 256 | 2 | 2.84 | 1.26 | 1.88 | 5.18 | **1.04** |
-| 100,000 | 512 | 2 | 2.86 | 2.02 | 2.53 | 5.20 | **1.38** |
-| 100,000 | 1024 | 2 | 2.82 | 2.81 | 4.12 | 5.27 | **2.05** |
-
-#### `write_components_block`
-
-Single-threaded mutable block/slice scan updating `C0` (`nagara_ecs` & `flecs`).
-
-| Entities | Types (`T`) | `nagara_ecs` | `hecs` | `bevy_ecs` | `shipyard` | `flecs` |
-|---:|---:|---:|---:|---:|---:|---:|
-| 1,000 | 1 | **0.59** | — | — | — | 1.29 |
-| 1,000 | 64 | **1.78** | — | — | — | 4.21 |
-| 1,000 | 256 | **2.25** | — | — | — | 13.42 |
-| 1,000 | 512 | **4.11** | — | — | — | 25.43 |
-| 1,000 | 1024 | **4.47** | — | — | — | 52.23 |
-| 10,000 | 1 | 0.56 | — | — | — | **0.46** |
-| 10,000 | 64 | 0.76* | — | — | — | 0.78* |
-| 10,000 | 256 | 1.58* | — | — | — | 2.15* |
-| 10,000 | 512 | **1.71** | — | — | — | 3.14 |
-| 10,000 | 1024 | **1.84** | — | — | — | 6.18 |
-| 100,000 | 1 | 0.58 | — | — | — | **0.48** |
-| 100,000 | 64 | 1.57 | — | — | — | **0.59** |
-| 100,000 | 256 | 1.96 | — | — | — | **1.01** |
-| 100,000 | 512 | 1.97 | — | — | — | **1.43** |
-| 100,000 | 1024 | **1.94** | — | — | — | 2.11 |
-
-### Parallel
-
-Multi-threaded query scaling across all available worker threads (unpinned).
-
-#### `par_write_components`
-
-Parallel mutable query updating `C0` across `N` entities (`hecs` unsupported).
-
-| Entities | `nagara_ecs` | `hecs` | `bevy_ecs` | `shipyard` | `flecs` |
-|---:|---:|---:|---:|---:|---:|
-| 1,000 | 0.93* | — | 8.49* | 63.12* | 89.00* |
-| 10,000 | 7.41* | — | 1.30* | 7.36* | 8.77* |
-| 100,000 | 0.97 | — | **0.95** | 2.56 | 1.15 |
-
-#### `par_write_heavy`
-
-Parallel mutable query with compute-heavy per-entity math (`T=1` or `T` types; `hecs` unsupported).
-
-| Entities | Types (`T`) | `nagara_ecs` | `hecs` | `bevy_ecs` | `shipyard` | `flecs` |
-|---:|---:|---:|---:|---:|---:|---:|
-| 1,000 | 1 | 152.52* | — | 89.30* | 94.68* | 106.88* |
-| 1,000 | 64 | **90.89** | — | 176.80 | 109.99 | 112.35 |
-| 1,000 | 256 | 92.17* | — | 659.97* | 115.23* | 146.57* |
-| 1,000 | 512 | 91.89* | — | 756.25* | 116.84* | 193.24* |
-| 1,000 | 1024 | **94.40** | — | 845.52 | 142.00 | 205.07 |
-| 10,000 | 1 | 33.53 | — | 42.43 | 39.88 | **31.53** |
-| 10,000 | 64 | **23.60** | — | 35.25 | 27.38 | 24.63 |
-| 10,000 | 256 | 22.03* | — | 161.06* | 26.44* | 29.12* |
-| 10,000 | 512 | **24.59** | — | 260.51 | 29.04 | 36.71 |
-| 10,000 | 1024 | **24.73** | — | 422.76 | 31.00 | 41.45 |
-| 100,000 | 1 | 27.02 | — | 30.49 | 31.08 | **25.51** |
-| 100,000 | 64 | **14.92** | — | 16.22 | 16.23 | 14.93 |
-| 100,000 | 256 | **15.07** | — | 20.17 | 16.13 | 15.24 |
-| 100,000 | 512 | **15.09** | — | 29.07 | 16.29 | 16.37 |
-| 100,000 | 1024 | **15.28** | — | 63.20 | 16.23 | 17.17 |
-
-#### `par_write_heavy_block`
-
-Parallel mutable block/slice scan with heavy per-entity math (`nagara_ecs` & `flecs`).
-
-| Entities | `nagara_ecs` | `hecs` | `bevy_ecs` | `shipyard` | `flecs` |
-|---:|---:|---:|---:|---:|---:|
-| 1,000 | 150.74 | — | — | — | **107.65** |
-| 10,000 | 32.51 | — | — | — | **30.52** |
-| 100,000 | 25.39 | — | — | — | **22.56** |
-
-#### `par_read_heavy`
-
-Parallel read-only reduction with heavy per-entity math (`T=1` or `T` types; `hecs` unsupported).
-
-| Entities | Types (`T`) | `nagara_ecs` | `hecs` | `bevy_ecs` | `shipyard` | `flecs` |
-|---:|---:|---:|---:|---:|---:|---:|
-| 1,000 | 1 | 151.38 | — | **91.17** | 109.82 | 110.48 |
-| 1,000 | 64 | **84.41** | — | 188.37 | 115.52 | 112.25 |
-| 1,000 | 256 | **85.31** | — | 660.12 | 135.23 | 141.37 |
-| 1,000 | 512 | 86.36* | — | 803.22* | 140.15* | 184.36* |
-| 1,000 | 1024 | **87.22** | — | 848.74 | 143.86 | 207.90 |
-| 10,000 | 1 | **34.70** | — | 41.77 | 41.54 | 36.04 |
-| 10,000 | 64 | **20.18** | — | 34.88 | 27.37 | 22.72 |
-| 10,000 | 256 | **21.43** | — | 151.21 | 26.54 | 26.93 |
-| 10,000 | 512 | **22.01** | — | 265.60 | 26.05 | 32.37 |
-| 10,000 | 1024 | **22.80** | — | 423.03 | 30.59 | 39.67 |
-| 100,000 | 1 | **25.34** | — | 26.53 | 27.24 | 25.59 |
-| 100,000 | 64 | **14.02** | — | 15.81 | 15.57 | 14.05 |
-| 100,000 | 256 | 14.12 | — | 19.87 | 15.57 | **14.08** |
-| 100,000 | 512 | **14.33** | — | 29.87 | 15.57 | 14.92 |
-| 100,000 | 1024 | **14.18** | — | 61.92 | 15.61 | 15.95 |
-
-### Lookup
-
-Random-access component lookup by entity handle in shuffled order.
-
-#### `random_entity_get`
-
-Random-order single-entity component lookup across all `N` live entities.
-
-| Entities | `nagara_ecs` | `hecs` | `bevy_ecs` | `shipyard` | `flecs` |
-|---:|---:|---:|---:|---:|---:|
-| 1,000 | 11.09 | 20.42 | **8.08** | 47.93 | 69.42 |
-| 10,000 | **12.65** | 22.77 | 13.35 | 48.45 | 77.58 |
-| 100,000 | **18.86** | 32.94 | 24.47 | 56.96 | 94.47 |
+| `creation` | `spawn_empty` | `N` | Spawn `N` empty entities with zero components. |
+| `creation` | `spawn_bundle` | `N`, `C`, `T` | Spawn `N` entities one-by-one with a `C`-component bundle (standard or across `T` registered types). |
+| `creation` | `spawn_batch` | `N`, `C` | Batch-spawn `N` entities with `C` components in a single batch call. |
+| `creation` | `spawn_mixed` | `N` | Spawn `N` entities rotating 4 distinct component shapes (`(C0, C1)`, `(C0, C1, C2)`, `(C0, C2, C3)`, `(C0..C3)`). |
+| `mutation` | `add_components` | `N`, `C` | Add `C` components one-by-one to `N` existing empty entities. |
+| `mutation` | `remove_components` | `N`, `C` | Remove `C` components one-by-one from `N` entities. |
+| `mutation` | `add_remove_c2` | `N` | Add `C1` then remove `C1` on `N` entities carrying `C0` (structural churn). |
+| `despawn` | `despawn_all_entities` | `N`, `T` | Despawn all `N` entities one-by-one (standard or spread across `T` registered types). |
+| `despawn` | `despawn_filtered_50pct` | `N` | Despawn the 50% of entities carrying `C2` (`Query::despawn_batch` on `nagara_ecs`, ID-collect or `defer` on comparators). |
+| `read` | `read_components` | `N`, `C`, `T` | Read-only per-entity scan of `C` components across `N` entities (standard or `T` types). |
+| `read` | `read_components_block` | `N`, `T` | Read-only contiguous block/slice scan of 2 components (`nagara_ecs` & `flecs`). |
+| `write` | `write_components` | `N`, `C`, `T` | Mutable per-entity scan updating `C0` in place (`a.0[0] += ...`). |
+| `write` | `write_components_block` | `N`, `T` | Mutable contiguous block/slice scan updating `C0` (`nagara_ecs` & `flecs`). |
+| `query` | `read_fragmented` | `N`, `layout` | Read-only scan of 2 components under `dense`, `modular`, `sparse`, and `random` presence. |
+| `query` | `read_fragmented_block` | `N`, `layout` | Contiguous block/slice scan under `dense`, `modular`, `sparse`, and `random` presence (`nagara_ecs` & `flecs`). |
+| `query` | `read_filtered` | `N` | Read-only scan of `(C0, C1)` excluding entities carrying `C2` (50% decoy). |
+| `query` | `read_optional` | `N` | Read-only scan of `(C0, Option<&C1>)` where `C1` is present on 50% of entities. |
+| `query` | `unused_query` | `N` | Prepared query matching 0 entities (`C0` with absent `C7`) over `N` live entities. |
+| `query` | `multi_query` | `N` | Three sequential queries per pass (`C0`, `C1`, and `(C0, C1)`) over `N` entities. |
+| `tracking` | `read_changed` | `N` | Read-only scan filtered by `Changed<C0>` with 10% of 64-slot blocks modified. |
+| `structural_iter` | `iter_despawn_10pct` | `N` | Iterate `(C0, C1)`, despawning 10% of matching entities and mutating survivors (`Query::entities` on `nagara_ecs`). |
+| `parallel` | `par_write_components` | `N` | Multi-threaded mutable update of `(C0, C1)` across all worker threads. |
+| `parallel` | `par_write_heavy` | `N`, `T` | Multi-threaded compute-heavy mutable update across `N` entities. |
+| `parallel` | `par_write_heavy_block` | `N` | Multi-threaded compute-heavy contiguous block write (`nagara_ecs` & `flecs`). |
+| `parallel` | `par_read_heavy` | `N`, `T` | Multi-threaded compute-heavy read reduction across `N` entities. |
+| `lookup` | `random_entity_get` | `N` | Random-access `C0` read by `Entity` handle in deterministic shuffled order. |
+| `lookup` | `random_entity_write` | `N` | Random-access `C0` mutable update by `Entity` handle in deterministic shuffled order. |
+
+</details>
 
 ## License
 

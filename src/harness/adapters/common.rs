@@ -78,6 +78,7 @@ impl FixtureSpec {
             K::SpawnEmpty
                 | K::SpawnBundle
                 | K::SpawnBatch
+                | K::SpawnMixed
                 | K::AddComponents
                 | K::AddRemoveC2
         )
@@ -86,14 +87,21 @@ impl FixtureSpec {
     pub fn world_components(&self) -> usize {
         match self.kind {
             K::UnusedQuery => 1,
-            K::MultiQuery | K::RandomEntityGet | K::DespawnAllEntities | K::ReadChanged => 2,
-            K::ReadFiltered => 3,
+            K::MultiQuery
+            | K::RandomEntityGet
+            | K::RandomEntityWrite
+            | K::DespawnAllEntities
+            | K::ReadChanged
+            | K::ReadOptional
+            | K::IterDespawn10Pct => 2,
+            K::ReadFiltered | K::DespawnFiltered50Pct => 3,
+            K::SpawnMixed => 4,
             _ => self.components,
         }
     }
 
     pub fn shuffle(&self) -> bool {
-        self.kind == K::RandomEntityGet
+        matches!(self.kind, K::RandomEntityGet | K::RandomEntityWrite)
     }
 
     /// Rows the timed arm must visit for this spec.
@@ -107,20 +115,27 @@ impl FixtureSpec {
             K::SpawnEmpty
             | K::SpawnBundle
             | K::SpawnBatch
+            | K::SpawnMixed
             | K::DespawnAllEntities
             | K::ReadComponents
             | K::ReadComponentsBlock
+            | K::ReadOptional
             | K::WriteComponents
             | K::WriteComponentsBlock
+            | K::IterDespawn10Pct
             | K::ParWriteComponents
             | K::ParWriteHeavy
             | K::ParWriteHeavyBlock
             | K::ParReadHeavy
-            | K::RandomEntityGet => n,
+            | K::RandomEntityGet
+            | K::RandomEntityWrite => n,
             K::AddComponents | K::RemoveComponents => n * self.components as u64,
             K::AddRemoveC2 => n * self.components as u64 * 2,
             K::MultiQuery => n * 3,
             K::UnusedQuery => 0,
+            K::DespawnFiltered50Pct => (0..self.entities)
+                .filter(|&i| filtered_has_decoy(i))
+                .count() as u64,
             K::ReadFiltered => (0..self.entities).filter(|&i| i % 2 != 0).count() as u64,
             K::ReadChanged => (0..self.entities)
                 .filter(|&i| (i / 64) % 10 == 0)
@@ -246,6 +261,16 @@ pub(super) fn filtered_has_decoy(i: usize) -> bool {
 }
 
 #[inline(always)]
+pub(super) fn optional_has_c1(i: usize) -> bool {
+    i.is_multiple_of(2)
+}
+
+#[inline(always)]
+pub(super) fn iter_despawn_hit(i: usize) -> bool {
+    i.is_multiple_of(10)
+}
+
+#[inline(always)]
 pub(super) fn changed_block_hit(i: usize) -> bool {
     (i / 64).is_multiple_of(10)
 }
@@ -285,6 +310,25 @@ pub(super) fn check_despawned<E: Copy>(
     for (i, &entity) in entities.iter().enumerate() {
         if is_alive(entity) {
             return Err(format!("despawn_all_entities left original entity {i} alive"));
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn check_partial_despawn<E: Copy>(
+    workload: &str,
+    entities: &[E],
+    mut should_despawn: impl FnMut(usize) -> bool,
+    mut is_alive: impl FnMut(E) -> bool,
+) -> Result<(), String> {
+    for (i, &entity) in entities.iter().enumerate() {
+        let expected_dead = should_despawn(i);
+        let alive = is_alive(entity);
+        if expected_dead && alive {
+            return Err(format!("{workload} left entity {i} alive"));
+        }
+        if !expected_dead && !alive {
+            return Err(format!("{workload} despawned surviving entity {i}"));
         }
     }
     Ok(())

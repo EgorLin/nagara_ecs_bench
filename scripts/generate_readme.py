@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate README.md from results/report/{leaderboard,timings}.csv and report.md."""
+"""Generate README.md and SVG leaderboard charts from results/report/."""
 
 from __future__ import annotations
 
@@ -8,12 +8,25 @@ import csv
 import re
 from pathlib import Path
 
+import generate_charts
+
 ROOT = Path(__file__).resolve().parents[1]
 REPORT_DIR = ROOT / "results" / "report"
 
 ARMS = ["nagara_ecs", "hecs", "bevy_ecs", "shipyard", "flecs"]
 
-FAMILY_ORDER = ["creation", "mutation", "iteration", "write", "parallel", "lookup"]
+FAMILY_ORDER = [
+    "creation",
+    "mutation",
+    "despawn",
+    "read",
+    "write",
+    "query",
+    "tracking",
+    "structural_iter",
+    "parallel",
+    "lookup",
+]
 
 LANE_ORDER = [
     "base",
@@ -32,15 +45,31 @@ FAMILY_INFO: dict[str, tuple[str, str]] = {
     ),
     "mutation": (
         "Mutation",
-        "Structural transitions: adding components, removing components, churn, and full entity teardown.",
+        "Per-entity structural transitions: adding and removing components.",
     ),
-    "iteration": (
-        "Iteration",
-        "Read-only query scan throughput across dense, fragmented, filtered, changed, empty, and multi-query patterns.",
+    "despawn": (
+        "Despawn",
+        "Full-world and filtered entity teardown.",
+    ),
+    "read": (
+        "Read",
+        "Linear read-only component scan throughput across dense and wide-type worlds.",
     ),
     "write": (
         "Write",
         "Single-threaded mutable query throughput updating component payloads in place.",
+    ),
+    "query": (
+        "Query",
+        "Selective, fragmented, optional, multi-query, and empty-match traversal patterns.",
+    ),
+    "tracking": (
+        "Tracking",
+        "Opt-in change-detection query filtering (`Changed<T>`).",
+    ),
+    "structural_iter": (
+        "Structural Iteration",
+        "Iterating entities while performing mid-loop structural mutations (`despawn`).",
     ),
     "parallel": (
         "Parallel",
@@ -48,7 +77,7 @@ FAMILY_INFO: dict[str, tuple[str, str]] = {
     ),
     "lookup": (
         "Lookup",
-        "Random-access component lookup by entity handle in shuffled order.",
+        "Random-access component read and write by entity handle in shuffled order.",
     ),
 }
 
@@ -63,13 +92,19 @@ WORKLOAD_INFO: list[tuple[str, str, str, str]] = [
         "creation",
         "spawn_bundle",
         "`N`, `C`, `T`",
-        "Spawn `N` entities one-by-one with a `C`-component bundle (`T=1` or across `T` registered types).",
+        "Spawn `N` entities one-by-one with a `C`-component bundle (standard or across `T` registered types).",
     ),
     (
         "creation",
         "spawn_batch",
         "`N`, `C`",
         "Batch-spawn `N` entities with `C` components in a single batch call.",
+    ),
+    (
+        "creation",
+        "spawn_mixed",
+        "`N`",
+        "Spawn `N` entities rotating 4 distinct component shapes (`(C0, C1)`, `(C0, C1, C2)`, `(C0, C2, C3)`, `(C0..C3)`).",
     ),
     (
         "mutation",
@@ -90,119 +125,140 @@ WORKLOAD_INFO: list[tuple[str, str, str, str]] = [
         "Add `C1` then remove `C1` on `N` entities carrying `C0` (structural churn).",
     ),
     (
-        "mutation",
+        "despawn",
         "despawn_all_entities",
         "`N`, `T`",
-        "Despawn all `N` entities one-by-one (`T=1` or spread across `T` registered types).",
+        "Despawn all `N` entities one-by-one (standard or spread across `T` registered types).",
     ),
     (
-        "iteration",
+        "despawn",
+        "despawn_filtered_50pct",
+        "`N`",
+        "Despawn the 50% of entities carrying `C2` (`Query::despawn_batch` on `nagara_ecs`, ID-collect or `defer` on comparators).",
+    ),
+    (
+        "read",
         "read_components",
         "`N`, `C`, `T`",
-        "Read-only per-entity scan of `C` components across `N` entities (`T=1` or `T` types).",
+        "Read-only per-entity scan of `C` components across `N` entities (standard or `T` types).",
     ),
     (
-        "iteration",
+        "read",
         "read_components_block",
         "`N`, `T`",
         "Read-only contiguous block/slice scan of 2 components (`nagara_ecs` & `flecs`).",
     ),
     (
-        "iteration",
-        "read_fragmented",
-        "`N`, `layout`",
-        "Read-only scan of 2 components under `dense`, `modular`, `sparse`, and `random` presence.",
-    ),
-    (
-        "iteration",
-        "read_fragmented_block",
-        "`N`, `layout`",
-        "Contiguous block/slice scan under `dense`, `modular`, `sparse`, and `random` presence (`nagara_ecs` & `flecs`).",
-    ),
-    (
-        "iteration",
-        "read_filtered",
-        "`N`",
-        "Read 2 components filtered with `Without<C2>` (every second entity excluded).",
-    ),
-    (
-        "iteration",
-        "read_changed",
-        "`N`",
-        "Read entities matching `Changed<C0>` where 10% of 64-slot blocks are modified (`nagara_ecs` & `bevy_ecs`).",
-    ),
-    (
-        "iteration",
-        "unused_query",
-        "`N`",
-        "Execute a prepared query whose target component is absent from all `N` entities.",
-    ),
-    (
-        "iteration",
-        "multi_query",
-        "`N`",
-        "Run three prepared queries sequentially (`C0`, `C1`, and `(C0, C1)`) over `N` entities.",
-    ),
-    (
         "write",
         "write_components",
         "`N`, `C`, `T`",
-        "Single-threaded mutable per-entity scan updating `C0` from `C1..` (`T=1` or `T` types).",
+        "Mutable per-entity scan updating `C0` in place (`a.0[0] += ...`).",
     ),
     (
         "write",
         "write_components_block",
         "`N`, `T`",
-        "Single-threaded mutable block/slice scan updating `C0` (`nagara_ecs` & `flecs`).",
+        "Mutable contiguous block/slice scan updating `C0` (`nagara_ecs` & `flecs`).",
+    ),
+    (
+        "query",
+        "read_fragmented",
+        "`N`, `layout`",
+        "Read-only scan of 2 components under `dense`, `modular`, `sparse`, and `random` presence.",
+    ),
+    (
+        "query",
+        "read_fragmented_block",
+        "`N`, `layout`",
+        "Contiguous block/slice scan under `dense`, `modular`, `sparse`, and `random` presence (`nagara_ecs` & `flecs`).",
+    ),
+    (
+        "query",
+        "read_filtered",
+        "`N`",
+        "Read-only scan of `(C0, C1)` excluding entities carrying `C2` (50% decoy).",
+    ),
+    (
+        "query",
+        "read_optional",
+        "`N`",
+        "Read-only scan of `(C0, Option<&C1>)` where `C1` is present on 50% of entities.",
+    ),
+    (
+        "query",
+        "unused_query",
+        "`N`",
+        "Prepared query matching 0 entities (`C0` with absent `C7`) over `N` live entities.",
+    ),
+    (
+        "query",
+        "multi_query",
+        "`N`",
+        "Three sequential queries per pass (`C0`, `C1`, and `(C0, C1)`) over `N` entities.",
+    ),
+    (
+        "tracking",
+        "read_changed",
+        "`N`",
+        "Read-only scan filtered by `Changed<C0>` with 10% of 64-slot blocks modified.",
+    ),
+    (
+        "structural_iter",
+        "iter_despawn_10pct",
+        "`N`",
+        "Iterate `(C0, C1)`, despawning 10% of matching entities and mutating survivors (`Query::entities` on `nagara_ecs`).",
     ),
     (
         "parallel",
         "par_write_components",
         "`N`",
-        "Parallel mutable query updating `C0` across `N` entities (`hecs` unsupported).",
+        "Multi-threaded mutable update of `(C0, C1)` across all worker threads.",
     ),
     (
         "parallel",
         "par_write_heavy",
         "`N`, `T`",
-        "Parallel mutable query with compute-heavy per-entity math (`T=1` or `T` types; `hecs` unsupported).",
+        "Multi-threaded compute-heavy mutable update across `N` entities.",
     ),
     (
         "parallel",
         "par_write_heavy_block",
         "`N`",
-        "Parallel mutable block/slice scan with heavy per-entity math (`nagara_ecs` & `flecs`).",
+        "Multi-threaded compute-heavy contiguous block write (`nagara_ecs` & `flecs`).",
     ),
     (
         "parallel",
         "par_read_heavy",
         "`N`, `T`",
-        "Parallel read-only reduction with heavy per-entity math (`T=1` or `T` types; `hecs` unsupported).",
+        "Multi-threaded compute-heavy read reduction across `N` entities.",
     ),
     (
         "lookup",
         "random_entity_get",
         "`N`",
-        "Random-order single-entity component lookup across all `N` live entities.",
+        "Random-access `C0` read by `Entity` handle in deterministic shuffled order.",
+    ),
+    (
+        "lookup",
+        "random_entity_write",
+        "`N`",
+        "Random-access `C0` mutable update by `Entity` handle in deterministic shuffled order.",
     ),
 ]
 
 
-def parse_report_provenance(report_md: Path) -> dict[str, str]:
-    text = report_md.read_text(encoding="utf-8")
+def parse_report_provenance(path: Path) -> dict[str, str]:
+    text = path.read_text(encoding="utf-8")
     info: dict[str, str] = {}
     patterns = {
-        "generated": r"Generated:\s*\*\*([^*]+)\*\*",
-        "revision": r"`checklist_revision`:\s*`([^`]+)`",
         "host": r"- Host:\s*(.+)",
         "rustc": r"- `rustc`:\s*(.+)",
-        "commit": r"- `commit`:\s*`([^`]+)`",
         "allocator": r"- Allocator:\s*`([^`]+)`",
         "cells": r"\|\s*Cells\s*\|\s*(\d+)\s*\|",
         "raw_rows": r"\|\s*Raw rows loaded\s*\|\s*(\d+)\s*\|",
         "gate_valid": r"\|\s*Gate-valid cells\s*\|\s*(\d+)\s*\|",
-        "invalid_cells": r"\|\s*Invalid cells\s*\|\s*(\d+)\s*\|",
         "mismatches": r"\|\s*Cells with a count mismatch\s*\|\s*(\d+)\s*\|",
+        "invalid_cells": r"\|\s*Invalid cells\s*\|\s*(\d+)\s*\|",
     }
     for k, pat in patterns.items():
         m = re.search(pat, text)
@@ -214,8 +270,7 @@ def parse_report_provenance(report_md: Path) -> dict[str, str]:
 def build_leaderboard_matrix(
     lb_rows: list[dict[str, str]],
     metric_class: str,
-    min_participants: int,
-    na_for_flecs: bool = False,
+    min_participants: int = 2,
 ) -> list[str]:
     grouped: dict[tuple[str, str], dict[str, tuple[float, int]]] = collections.defaultdict(dict)
     configs_map: dict[tuple[str, str], int] = {}
@@ -230,6 +285,12 @@ def build_leaderboard_matrix(
         grouped[(fam, lane)][r["arm"]] = (float(r["score"]), int(r["place"]))
         configs_map[(fam, lane)] = int(r["ranked_config_count"])
 
+    # Ensure unmeasured families appear as clean placeholder rows (`—`)
+    for fam in FAMILY_ORDER:
+        if not any(f == fam for f, _ in grouped):
+            configs_map[(fam, "base")] = 0
+            grouped[(fam, "base")] = {}
+
     def sort_key(item: tuple[str, str]) -> tuple[int, int]:
         fam, lane = item
         fi = FAMILY_ORDER.index(fam) if fam in FAMILY_ORDER else 99
@@ -243,17 +304,18 @@ def build_leaderboard_matrix(
     for fam, lane in sorted(grouped, key=sort_key):
         arm_map = grouped[(fam, lane)]
         cfg = configs_map[(fam, lane)]
+        cfg_str = str(cfg) if cfg > 0 else "—"
         cells: list[str] = []
         for arm in ARMS:
-            if arm == "flecs" and na_for_flecs and arm not in arm_map:
-                cells.append("n/a")
+            if not arm_map:
+                cells.append("—")
             elif arm not in arm_map:
                 cells.append("—")
             else:
                 score, place = arm_map[arm]
                 s = f"{score:.3f}"
                 cells.append(f"**{s}**" if place == 1 else s)
-        lines.append(f"| `{fam} [{lane}]` | {cfg} | " + " | ".join(cells) + " |")
+        lines.append(f"| `{fam} [{lane}]` | {cfg_str} | " + " | ".join(cells) + " |")
     return lines
 
 
@@ -265,7 +327,6 @@ def fmt_ns(val: float, is_best: bool, is_gate: bool, star: str) -> str:
 
 
 def build_workload_tables(timings_rows: list[dict[str, str]]) -> tuple[list[str], int, int]:
-    # Group by (family, workload) -> list of cell dicts
     by_wl: dict[tuple[str, str], dict[tuple[int, int, int, str], dict[str, tuple[str, str, str]]]] = (
         collections.defaultdict(lambda: collections.defaultdict(dict))
     )
@@ -293,26 +354,38 @@ def build_workload_tables(timings_rows: list[dict[str, str]]) -> tuple[list[str]
 
     for fam in FAMILY_ORDER:
         fam_title, fam_desc = FAMILY_INFO[fam]
-        lines.append(f"### {fam_title}")
+        wl_codes = ", ".join(f"<code>{wl}</code>" for wl, _, _ in wl_by_fam[fam])
+        lines.append("<details>")
+        lines.append(f"<summary><strong>{fam_title}</strong> — {wl_codes}</summary>")
         lines.append("")
         lines.append(fam_desc)
         lines.append("")
+        n_wl = len(wl_by_fam[fam])
+        wl_noun = "workload" if n_wl == 1 else "workloads"
+        lines.append(f"![{fam_title} Benchmarks](assets/charts/family_{fam}.svg)")
+        lines.append("")
+        lines.append("<details>")
+        lines.append(f"<summary>View exact ns/entity tables ({n_wl} {wl_noun})</summary>")
+        lines.append("")
         for wl, _axes, desc in wl_by_fam[fam]:
             cells = by_wl.get((fam, wl))
-            if not cells:
-                continue
             seen_workloads += 1
-            total_cells += len(cells)
-
             lines.append(f"#### `{wl}`")
             lines.append("")
             lines.append(desc)
             lines.append("")
 
+            if not cells:
+                lines.append("| Status | `nagara_ecs` | `hecs` | `bevy_ecs` | `shipyard` | `flecs` |")
+                lines.append("|---|---:|---:|---:|---:|---:|")
+                lines.append("| pending sweep | — | — | — | — | — |")
+                lines.append("")
+                continue
+
+            total_cells += len(cells)
             keys = sorted(cells.keys())
             has_types = len({k[1] for k in keys}) > 1
             has_comps = len({k[2] for k in keys}) > 1
-            # Show Layout only if non-dense/non-type_fragmented layouts exist
             has_layout = any(k[3] not in ("dense", "type_fragmented") for k in keys)
 
             headers = ["Entities"]
@@ -336,7 +409,6 @@ def build_workload_tables(timings_rows: list[dict[str, str]]) -> tuple[list[str]
             for ck in keys:
                 entities, types, comps, layout = ck
                 arm_data = cells[ck]
-                # Determine cell status & fastest gate-valid arm
                 is_gate = all(
                     st in ("gate", "unsupported") for _, st, _ in arm_data.values()
                 ) and any(cs == "gate" for _, _, cs in arm_data.values())
@@ -349,7 +421,7 @@ def build_workload_tables(timings_rows: list[dict[str, str]]) -> tuple[list[str]
 
                 row_cols = [f"{entities:,}"]
                 if has_types:
-                    row_cols.append(str(types))
+                    row_cols.append("—" if types == 1 else str(types))
                 if has_comps:
                     row_cols.append(str(comps))
                 if has_layout:
@@ -368,6 +440,11 @@ def build_workload_tables(timings_rows: list[dict[str, str]]) -> tuple[list[str]
                 lines.append("| " + " | ".join(row_cols) + " |")
             lines.append("")
 
+        lines.append("</details>")
+        lines.append("")
+        lines.append("</details>")
+        lines.append("")
+
     return lines, seen_workloads, total_cells
 
 
@@ -378,14 +455,9 @@ def generate() -> str:
 
     speed_lb = build_leaderboard_matrix(lb_rows, "timing", min_participants=2)
     mem_lb = build_leaderboard_matrix(
-        lb_rows, "live_bytes", min_participants=2, na_for_flecs=True
+        lb_rows, "live_bytes", min_participants=2
     )
-    workload_lines, seen_workloads, total_cells = build_workload_tables(timings_rows)
-
-    assert seen_workloads == len(WORKLOAD_INFO), (
-        f"Expected {len(WORKLOAD_INFO)} workloads, got {seen_workloads}"
-    )
-    assert total_cells == 231, f"Expected 231 unique cells, got {total_cells}"
+    workload_lines, _seen_workloads, _total_cells = build_workload_tables(timings_rows)
 
     out: list[str] = [
         '<p align="center">',
@@ -398,65 +470,7 @@ def generate() -> str:
         "",
         "Standalone, reproducible benchmark suite comparing [`nagara_ecs`](https://github.com/EgorLin/nagara_ecs) (`0.2.0`) against [`hecs`](https://github.com/Ralith/hecs), [`bevy_ecs`](https://github.com/bevyengine/bevy), [`shipyard`](https://github.com/leudz/shipyard), and [`flecs_ecs`](https://github.com/Indra-db/Flecs-Rust). All frameworks are installed automatically via Cargo.",
         "",
-        "## Table of Contents",
-        "",
-        "- [Quick Start & CLI](#quick-start--cli)",
-        "- [Compared Frameworks](#compared-frameworks)",
-        "- [Leaderboards (Speed & Memory Footprint)](#leaderboards-speed--memory-footprint)",
-        "- [Workload Families & Definitions](#workload-families--definitions)",
-        "- [Results by Workload](#results-by-workload)",
-        "  - [Creation](#creation) · [Mutation](#mutation) · [Iteration](#iteration) · [Write](#write) · [Parallel](#parallel) · [Lookup](#lookup)",
-        "- [License](#license)",
-        "",
-        "## Quick Start & CLI",
-        "",
-        "### Prerequisites",
-        "",
-        "- **Rust toolchain `1.95+`** (`rustup update stable`) and **Python 3** (for sweep & report scripts).",
-        "- **C compiler + `libclang`** (required by `flecs_ecs_sys` / `bindgen`):",
-        "  - **Debian / Ubuntu:** `sudo apt install build-essential clang libclang-dev`",
-        "  - **Fedora:** `sudo dnf install clang clang-devel`",
-        "  - **macOS:** `xcode-select --install`",
-        "  - **Windows:** Visual Studio C++ Build Tools + LLVM (with `LIBCLANG_PATH` set to the LLVM `bin` directory)",
-        "",
-        "### Running Benchmarks",
-        "",
-        "```sh",
-        "cargo build --release",
-        "",
-        "# Fast probe run (3 samples, 1 warmup, 1 round)",
-        "cargo run --release -- \\",
-        "  --family iteration \\",
-        "  --workload read_components \\",
-        "  --entities 10000 \\",
-        "  --components 2 \\",
-        "  --protocol probe",
-        "",
-        "# Full quiet-host sweep + report (works on Linux, macOS, and Windows)",
-        "python3 scripts/run_sweep.py --report",
-        "",
-        "# Fast screening sweep across all 22 workloads",
-        "python3 scripts/run_sweep.py --protocol probe --output-dir results/probe --report",
-        "```",
-        "",
-        "On Linux, `./scripts/run-frameworks-sweep.sh` runs the same 42-step sweep using `taskset` when available; refresh this README from `results/report/` with `python3 scripts/generate_readme.py`.",
-        "",
-        "### CLI Options",
-        "",
-        "- `--manifest <path>`: path to matrix manifest (default `matrix.toml`)",
-        "- `--family <name>`: `creation | mutation | iteration | write | parallel | lookup`",
-        "- `--workload <name>`: single workload inside `--family`",
-        "- `--entities <n>`: entities per cell (default `100000`)",
-        "- `--components <list>`: comma-separated arities (e.g. `1,2,4,8`)",
-        "- `--types <list>`: type-count lane (e.g. `64,256,512,1024`)",
-        "- `--layout <name>`: `dense | modular | sparse | random` (for `read_fragmented*`)",
-        "- `--density <0.0..=1.0>`: fragmentation density (for `read_fragmented*`)",
-        "- `--protocol <gate|probe>`: `gate` (default) or `probe`",
-        "- `--arms <list>`: filter arms (e.g. `nagara_ecs,hecs`)",
-        "- `--csv <path>`: write 33-column raw per-round CSV",
-        "- `--derived <path>`: write per-cell summary CSV",
-        "- `--core <n>`: recorded pinned core (default from `matrix.toml`)",
-        "- `--list-workloads` / `--print-pinned-core` / `--help`",
+        "[Leaderboards](#leaderboards) · [Results by Workload](#results-by-workload) · [Running Benchmarks](#running-benchmarks) · [Methodology](FAIRNESS.md)",
         "",
         "## Compared Frameworks",
         "",
@@ -470,45 +484,105 @@ def generate() -> str:
         "",
         "See [`matrix.toml`](matrix.toml) for capability descriptors and [`FAIRNESS.md`](FAIRNESS.md) for the sampling, interleaving, and validity rules.",
         "",
-        "## Leaderboards (Speed & Memory Footprint)",
+        "## Leaderboards",
         "",
-        f"- **Run:** `{prov.get('generated', '')}` · `checklist_revision = {prov.get('revision', 'v1')}` · `commit = {prov.get('commit', '')}`",
         f"- **Host:** {prov.get('host', '')} (`linux x86_64`), `{prov.get('rustc', '')}`, `{prov.get('allocator', 'system')}` allocator, pinned core `2` for single-core runs",
-        f"- **Coverage:** `{prov.get('cells', '231')}` cells (`{prov.get('raw_rows', '3465')}` raw rows), `{prov.get('gate_valid', '211')}` gate-valid, `{prov.get('mismatches', '0')}` count mismatches (`{prov.get('invalid_cells', '20')}` cells flagged for instability only)",
+        f"- **Coverage:** `{prov.get('cells', '0')}` measured cells (`{prov.get('raw_rows', '0')}` raw rows), `{prov.get('gate_valid', '0')}` gate-valid, `{prov.get('mismatches', '0')}` count mismatches (`{prov.get('invalid_cells', '0')}` cells flagged for instability only)",
         "",
-        "### How to Read the Leaderboards",
+        "Lower is better (`1.00` = fastest / smallest); visual bars are capped at `6x`; `—` means unsupported.",
+        "",
+        "### Speed Leaderboard",
+        "",
+        "![Speed Leaderboard](assets/charts/speed_leaderboard.svg)",
+        "",
+        "<details>",
+        "<summary>View Speed Leaderboard table (geometric mean ratio)</summary>",
+        "",
+        *speed_lb,
+        "",
+        "</details>",
+        "",
+        "### Memory Footprint Leaderboard",
+        "",
+        "![Memory Footprint Leaderboard](assets/charts/memory_leaderboard.svg)",
+        "",
+        "<details>",
+        "<summary>View Memory Footprint table (live heap bytes/entity)</summary>",
+        "",
+        *mem_lb,
+        "",
+        "</details>",
+        "",
+        "<details>",
+        "<summary>How to read lanes, symbols &amp; trade-offs</summary>",
         "",
         "- **Lanes:**",
-        "  - `base`: standard single-threaded workloads (`T = 1` registered type set).",
+        "  - `base`: standard single-threaded workloads (`C` component types in a single dense/sparse archetype; `—` in `Types (T)` means standard lane).",
         "  - `block`: contiguous block/slice iteration (`nagara_ecs` & `flecs` only).",
         "  - `types`: wide-registry scaling across `T = 64, 256, 512, 1024` distinct registered component types (`C = 2`).",
         "  - `types+block`: contiguous block/slice iteration across `T = 64..1024` registered types.",
         "  - `parallel`: multi-threaded queries across all worker threads (unpinned).",
         "  - `block+parallel`: multi-threaded contiguous block/slice iteration (`nagara_ecs` & `flecs` only).",
         "  - `types+parallel`: multi-threaded queries across `T = 64..1024` registered types.",
-        "- **Why some cells show `—` or `n/a`:**",
-        "  - `—`: an arm is omitted from a lane when it does not implement every workload in that group, because family leaderboards only rank the **common set of supported arms** across all valid configs in the group (for example, `iteration [base]` includes `read_changed`, which only `nagara_ecs` and `bevy_ecs` support; `block` lanes are supported only by `nagara_ecs` and `flecs`; `parallel` lanes exclude `hecs`). See [Results by Workload](#results-by-workload) to compare all 5 arms on individual workloads.",
-        "  - `n/a`: `flecs` uses its bundled C allocator, bypassing Rust's `GlobalAlloc`, so heap allocations and live bytes are not observable and are never treated as `0`.",
+        "- **Live memory:** `nagara_ecs` achieves the lowest live heap bytes/entity across dense workloads; wider type registries (`T=64..1024`) trade higher live bytes for `O(1)` bitmask iteration and parallel scaling.",
+        "- **`flecs` allocator:** `flecs_ecs` C allocations are routed through `ecs_os_api` into `CountingAllocator` with exact requested-byte accounting (excluding internal size headers). `flecs_ecs::World::new()` with default features initializes ~1.81 MB of built-in C modules/metadata per world, which dominates `live_bytes/entity` at `N=1,000` and amortizes at `N=100,000`.",
+        "- **Full CSVs:** [`results/report/report.md`](results/report/report.md) ([`timings.csv`](results/report/timings.csv), [`memory.csv`](results/report/memory.csv), [`leaderboard.csv`](results/report/leaderboard.csv), [`issues.csv`](results/report/issues.csv), [`rounds.csv`](results/report/rounds.csv)).",
         "",
-        "### Speed Leaderboard by Family & ECS (geometric mean ratio, lower is better)",
+        "</details>",
         "",
-        *speed_lb,
+        "## Results by Workload",
         "",
-        "### Memory Footprint Leaderboard by Family & ECS (live heap `bytes/entity`, geometric mean ratio, lower is better)",
+        "Values are median **`ns/entity`** across 3 measured rounds (after 1 discarded warmup round; lower is better). **Bold** marks the fastest gate-valid arm per row; `*` marks cells flagged for instability; `—` means unsupported.",
         "",
-        "`flecs` delegates to its bundled C allocator (`n/a`, excluded from Rust `GlobalAlloc` memory tracking); single-participant block-only lanes are omitted here and kept in [`leaderboard.csv`](results/report/leaderboard.csv).",
+        *workload_lines,
+        "## Running Benchmarks",
         "",
-        *mem_lb,
+        "```sh",
+        "cargo build --release",
         "",
-        "### Key Trade-offs",
+        "# Fast probe run (3 samples, 1 warmup, 1 round)",
+        "cargo run --release -- --family read --workload read_components --entities 10000 --components 2 --protocol probe",
         "",
-        "- **Live memory:** `nagara_ecs` has the lowest live heap bytes/entity in **13 of 23** ranked groups on dense workloads; wider type registries (`T=64..1024`) trade higher live bytes for `O(1)` bitmask iteration and parallel scaling.",
-        "- **`spawn_batch` semantics:** `nagara_ecs::World::spawn_batch` returns `Vec<Entity>`, whereas `hecs`, `bevy_ecs`, and `shipyard` return lazy iterators consumed via `.count()` (see [`FAIRNESS.md`](FAIRNESS.md)).",
-        "- **`flecs` allocator:** `flecs_ecs` uses its bundled C allocator, which is invisible to Rust's `GlobalAlloc` (`n/a` in allocation/memory tables).",
+        "# Full quiet-host sweep + report (Linux, macOS, Windows)",
+        "python3 scripts/run_sweep.py --report",
         "",
-        "Full report and raw/derived CSVs: [`results/report/report.md`](results/report/report.md) ([`timings.csv`](results/report/timings.csv), [`memory.csv`](results/report/memory.csv), [`leaderboard.csv`](results/report/leaderboard.csv), [`issues.csv`](results/report/issues.csv), [`rounds.csv`](results/report/rounds.csv)).",
+        "# Refresh README and SVG charts from results/report/",
+        "python3 scripts/generate_readme.py",
+        "```",
         "",
-        "## Workload Families & Definitions",
+        "<details>",
+        "<summary>Prerequisites &amp; CLI options</summary>",
+        "",
+        "### Prerequisites",
+        "",
+        "- **Rust toolchain `1.95+`** (`rustup update stable`) and **Python 3** (for sweep & report scripts).",
+        "- **C compiler + `libclang`** (required by `flecs_ecs_sys` / `bindgen`):",
+        "  - **Debian / Ubuntu:** `sudo apt install build-essential clang libclang-dev`",
+        "  - **Fedora:** `sudo dnf install clang clang-devel`",
+        "  - **macOS:** `xcode-select --install`",
+        "  - **Windows:** Visual Studio C++ Build Tools + LLVM (with `LIBCLANG_PATH` set to the LLVM `bin` directory)",
+        "",
+        "### CLI Options",
+        "",
+        "- `--manifest <path>`: path to matrix manifest (default `matrix.toml`)",
+        f"- `--family <name>`: `{' | '.join(FAMILY_ORDER)}`",
+        "- `--workload <name>`: single workload inside `--family`",
+        "- `--entities <n>`: entities per cell (default `100000`)",
+        "- `--components <list>`: comma-separated arities (e.g. `1,2,4,8`)",
+        "- `--types <list>`: type-count lane (e.g. `64,256,512,1024`)",
+        "- `--layout <name>`: `dense | modular | sparse | random` (for `read_fragmented*`)",
+        "- `--density <0.0..=1.0>`: fragmentation density (for `read_fragmented*`)",
+        "- `--protocol <gate|probe>`: `gate` (default) or `probe`",
+        "- `--arms <list>`: filter arms (e.g. `nagara_ecs,hecs`)",
+        "- `--csv <path>`: write 33-column raw per-round CSV",
+        "- `--derived <path>`: write per-cell summary CSV",
+        "- `--core <n>`: recorded pinned core (default from `matrix.toml`)",
+        "- `--list-workloads` / `--print-pinned-core` / `--help`",
+        "",
+        "</details>",
+        "",
+        "<details>",
+        "<summary>Workload definitions (27 workloads across 10 families)</summary>",
         "",
     ]
 
@@ -519,16 +593,12 @@ def generate() -> str:
     out.append("| Family | Workload | Axes | What is measured |")
     out.append("|---|---|---|---|")
     for fam, wl, axes, desc in WORKLOAD_INFO:
-        out.append(f"| `{fam}` | [`{wl}`](#{wl}) | {axes} | {desc} |")
-    out.append("")
-
+        out.append(f"| `{fam}` | `{wl}` | {axes} | {desc} |")
     out.extend(
         [
-            "## Results by Workload",
             "",
-            "Values are median **`ns/entity`** across 3 measured rounds (after 1 discarded warmup round; lower is better). **Bold** marks the fastest gate-valid arm per row; `*` marks cells flagged for instability; `—` means unsupported by that arm.",
+            "</details>",
             "",
-            *workload_lines,
             "## License",
             "",
             "Dual-licensed under either of:",
@@ -544,9 +614,10 @@ def generate() -> str:
 
 
 def main() -> None:
+    generate_charts.generate_all()
     content = generate()
     (ROOT / "README.md").write_text(content, encoding="utf-8")
-    print("README.md generated successfully.")
+    print("README.md and SVG charts generated successfully.")
 
 
 if __name__ == "__main__":

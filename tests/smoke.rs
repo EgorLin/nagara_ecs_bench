@@ -28,8 +28,12 @@ fn smoke_every_family() {
     let cases = [
         ("creation", "spawn_empty"),
         ("mutation", "add_remove_c2"),
-        ("iteration", "read_components"),
+        ("despawn", "despawn_all_entities"),
+        ("read", "read_components"),
         ("write", "write_components"),
+        ("query", "read_filtered"),
+        ("tracking", "read_changed"),
+        ("structural_iter", "iter_despawn_10pct"),
         ("parallel", "par_write_components"),
         ("lookup", "random_entity_get"),
     ];

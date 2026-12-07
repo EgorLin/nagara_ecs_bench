@@ -1451,8 +1451,8 @@ def render_report(
     )
     lines.append(
         "- `0` is a measured zero, a blank cell is not measured, and `n/a` is "
-        "not observable. Flecs C-allocator values stay `n/a` in `memory.csv` and "
-        "are excluded from memory leaderboards, not treated as zero."
+        "not observable; any `n/a` values in `memory.csv` are excluded from "
+        "memory leaderboards rather than treated as zero."
     )
     lines.append(
         "- Leaderboards use per-round normalisation to the fastest participant "
@@ -1502,9 +1502,34 @@ def render_report(
 # Driver
 
 
-def run_report(inputs: list[str], output: str) -> dict[str, object]:
+WORKLOAD_FAMILY_MAP = {
+    "despawn_all_entities": "despawn",
+    "despawn_filtered_50pct": "despawn",
+    "read_components": "read",
+    "read_components_block": "read",
+    "read_fragmented": "query",
+    "read_fragmented_block": "query",
+    "read_filtered": "query",
+    "read_optional": "query",
+    "unused_query": "query",
+    "multi_query": "query",
+    "read_changed": "tracking",
+    "iter_despawn_10pct": "structural_iter",
+}
+
+
+def run_report(
+    inputs: list[str],
+    output: str,
+    remap_families: bool = False,
+) -> dict[str, object]:
     files = discover_inputs(inputs)
     raw_rows, raw_fields = load_raw_rows(files)
+    if remap_families:
+        for row in raw_rows:
+            mapped = WORKLOAD_FAMILY_MAP.get(row.get("workload", ""))
+            if mapped:
+                row["family"] = mapped
     provenance = check_provenance(raw_rows)
     kept_rows, duplicates, conflicts = deduplicate_rows(raw_rows, raw_fields)
     conflict_cells = {cell_key(dropped) for _kept, dropped in conflicts}
@@ -1718,13 +1743,18 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default="results/frameworks-sweep-report",
         help="report output directory (default: results/frameworks-sweep-report)",
     )
+    parser.add_argument(
+        "--remap-families",
+        action="store_true",
+        help="remap legacy family names by workload into the 10-family taxonomy",
+    )
     return parser.parse_args(argv)
 
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     try:
-        result = run_report(args.inputs, args.output)
+        result = run_report(args.inputs, args.output, remap_families=args.remap_families)
     except ReportError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2

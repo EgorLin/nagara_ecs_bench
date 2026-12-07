@@ -3,7 +3,7 @@ use super::common::*;
 pub(super) mod shipyard_arm {
     use super::*;
     use rayon::prelude::ParallelIterator;
-    use shipyard::{EntityId, IntoIter, View, ViewMut, World};
+    use shipyard::{EntityId, Get, IntoIter, View, ViewMut, World};
 
     pub struct Fixture {
         pub world: World,
@@ -31,11 +31,17 @@ pub(super) mod shipyard_arm {
                 }
             } else if spec.builds_entities() {
                 for i in 0..spec.entities {
-                    let e = if spec.kind == K::ReadFiltered {
+                    let e = if matches!(spec.kind, K::ReadFiltered | K::DespawnFiltered50Pct) {
                         if filtered_has_decoy(i) {
                             world.add_entity((C0(value(i, 0)), C1(value(i, 1)), C2(value(i, 2))))
                         } else {
                             world.add_entity((C0(value(i, 0)), C1(value(i, 1))))
+                        }
+                    } else if spec.kind == K::ReadOptional {
+                        if optional_has_c1(i) {
+                            world.add_entity((C0(value(i, 0)), C1(value(i, 1))))
+                        } else {
+                            world.add_entity((C0(value(i, 0)),))
                         }
                     } else {
                         spawn_fixture(
@@ -63,22 +69,26 @@ pub(super) mod shipyard_arm {
 
         fn supports(spec: &FixtureSpec) -> bool {
             match spec.kind {
-                K::SpawnEmpty => true,
+                K::SpawnEmpty | K::SpawnMixed => true,
                 K::SpawnBundle
                 | K::SpawnBatch
                 | K::AddComponents
                 | K::RemoveComponents
                 | K::AddRemoveC2
                 | K::DespawnAllEntities => spec.components <= 8,
+                K::DespawnFiltered50Pct => spec.components == 3,
                 K::ReadComponents => matches!(spec.components, 1 | 2 | 4 | 8),
                 K::WriteComponents => matches!(spec.components, 2 | 4 | 8),
                 K::ParWriteComponents | K::ParWriteHeavy | K::ParReadHeavy => spec.components == 2,
-                K::ReadFragmented | K::ReadFiltered => spec.components == 2,
+                K::ReadFragmented
+                | K::ReadFiltered
+                | K::ReadOptional
+                | K::IterDespawn10Pct => spec.components == 2,
                 K::ReadComponentsBlock
                 | K::ReadFragmentedBlock
                 | K::WriteComponentsBlock
                 | K::ParWriteHeavyBlock => false,
-                K::UnusedQuery | K::MultiQuery | K::RandomEntityGet => true,
+                K::UnusedQuery | K::MultiQuery | K::RandomEntityGet | K::RandomEntityWrite => true,
                 _ => false,
             }
         }
@@ -96,6 +106,27 @@ pub(super) mod shipyard_arm {
                 K::SpawnBundle => {
                     for i in 0..n {
                         black_box(spawn_dense(&mut fx.world, i, components));
+                    }
+                    n as u64
+                }
+                K::SpawnMixed => {
+                    for i in 0..n {
+                        let e = match i % 4 {
+                            0 => fx.world.add_entity((C0(value(i, 0)), C1(value(i, 1)))),
+                            1 => fx
+                                .world
+                                .add_entity((C0(value(i, 0)), C1(value(i, 1)), C2(value(i, 2)))),
+                            2 => fx
+                                .world
+                                .add_entity((C0(value(i, 0)), C2(value(i, 2)), C3(value(i, 3)))),
+                            _ => fx.world.add_entity((
+                                C0(value(i, 0)),
+                                C1(value(i, 1)),
+                                C2(value(i, 2)),
+                                C3(value(i, 3)),
+                            )),
+                        };
+                        black_box(e);
                     }
                     n as u64
                 }
@@ -305,6 +336,18 @@ pub(super) mod shipyard_arm {
                     black_box(sum);
                     count
                 }
+                K::ReadOptional => {
+                    let mut sum = 0.0f64;
+                    let mut count = 0u64;
+                    let (v0, v1) = fx.world.borrow::<(View<C0>, View<C1>)>().unwrap();
+                    for (id, a) in (&v0).iter().with_id() {
+                        let b = v1.get(id).ok();
+                        sum += a.0[0] as f64 + b.map_or(0.0, |b| b.0[0] as f64);
+                        count += 1;
+                    }
+                    black_box(sum);
+                    count
+                }
                 K::UnusedQuery => {
                     let (v0, v7) = fx.world.borrow::<(View<C0>, View<C7>)>().unwrap();
                     let count = (&v0, &v7).iter().count() as u64;
@@ -343,12 +386,55 @@ pub(super) mod shipyard_arm {
                     black_box(sum);
                     hits
                 }
+                K::RandomEntityWrite => {
+                    let mut hits = 0u64;
+                    for i in &fx.order {
+                        let e = fx.entities[*i];
+                        if let Ok(mut p) = fx.world.get::<&mut C0>(e) {
+                            p.0[0] += 1.0;
+                            hits += 1;
+                        }
+                    }
+                    hits
+                }
                 K::DespawnAllEntities => {
                     for i in 0..fx.entities.len() {
                         let e = fx.entities[i];
                         fx.world.delete_entity(e);
                     }
                     n as u64
+                }
+                K::DespawnFiltered50Pct => {
+                    let ids: Vec<EntityId> = {
+                        let v2 = fx.world.borrow::<View<C2>>().unwrap();
+                        (&v2).iter().with_id().map(|(id, _)| id).collect()
+                    };
+                    let mut despawned = 0u64;
+                    for id in ids {
+                        if fx.world.delete_entity(id) {
+                            despawned += 1;
+                        }
+                    }
+                    despawned
+                }
+                K::IterDespawn10Pct => {
+                    let mut to_despawn = Vec::new();
+                    let mut count = 0u64;
+                    {
+                        let (mut v0, v1) = fx.world.borrow::<(ViewMut<C0>, View<C1>)>().unwrap();
+                        for (id, (a, b)) in (&mut v0, &v1).iter().with_id() {
+                            if iter_despawn_hit(a.0[0] as usize) {
+                                to_despawn.push(id);
+                            } else {
+                                a.0[0] += b.0[0];
+                            }
+                            count += 1;
+                        }
+                    }
+                    for id in to_despawn {
+                        fx.world.delete_entity(id);
+                    }
+                    count
                 }
                 _ => unreachable!("unsupported shipyard workload"),
             }
@@ -371,6 +457,18 @@ pub(super) mod shipyard_arm {
                     let entities = &fx.entities;
                     check_despawned(entities, |entity| fx.world.is_entity_alive(entity))
                 }
+                K::DespawnFiltered50Pct => check_partial_despawn(
+                    "despawn_filtered_50pct",
+                    &fx.entities,
+                    filtered_has_decoy,
+                    |entity| fx.world.is_entity_alive(entity),
+                ),
+                K::IterDespawn10Pct => check_partial_despawn(
+                    "iter_despawn_10pct",
+                    &fx.entities,
+                    iter_despawn_hit,
+                    |entity| fx.world.is_entity_alive(entity),
+                ),
                 _ => Ok(()),
             }
         }

@@ -13,13 +13,23 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 ENTITIES = [1000, 10000, 100000]
-FAMILIES = ["creation", "mutation", "iteration", "write", "lookup"]
+FAMILIES = [
+    "creation",
+    "mutation",
+    "despawn",
+    "read",
+    "write",
+    "query",
+    "tracking",
+    "structural_iter",
+    "lookup",
+]
 TYPES = "64,256,512,1024"
 SINGLE_CORE_TYPE_LANES = [
     ("creation", "spawn_bundle"),
-    ("mutation", "despawn_all_entities"),
-    ("iteration", "read_components"),
-    ("iteration", "read_components_block"),
+    ("despawn", "despawn_all_entities"),
+    ("read", "read_components"),
+    ("read", "read_components_block"),
     ("write", "write_components"),
     ("write", "write_components_block"),
 ]
