@@ -71,13 +71,13 @@ CARGO_TARGET_DIR=target-align \
 ```sh
 # one workload, nagara only, small N
 cargo run --release -p nagara_ecs_bench -- \
-  --family iteration --workload read_filtered \
+  --family query --workload read_filtered \
   --entities 10000 --components 2 --layout dense \
   --arms nagara_ecs --protocol probe
 
 # local type lane without T=1024
 cargo run --release -p nagara_ecs_bench -- \
-  --family mutation --workload despawn_all_entities \
+  --family despawn --workload despawn_all_entities \
   --entities 10000 --components 2 --types 64 \
   --arms nagara_ecs --protocol probe
 ```
@@ -114,10 +114,25 @@ cargo clean --profile dev
 
 Do not clean `target/release` immediately before a benchmark run.
 
+## Sweep provenance
+
+A sweep is only comparable when its inputs are pinned. Record, next to the raw CSVs:
+
+- the `nagara_ecs` commit/tag **and** the `nagara_ecs_bench` commit the binary was built from;
+- `git status --porcelain` for both worktrees (a dirty tree is not a gate run);
+- SHA-256 of both `Cargo.lock` files and of the built benchmark binary;
+- `rustc -Vv`, host/CPU, pinning (`PARALLEL_CORES`), governor/turbo state, allocator;
+- for A/B runs: the baseline commit plus the patch, and each binary hash.
+
+Cells are named `family/workload` after `src/harness/workloads.rs`. The 0.2.1 families are `creation`, `mutation`, `despawn`, `read`, `write`, `query`, `tracking`, `structural_iter`, `parallel`, and `lookup`. Pair `read_filtered` with `query` and `despawn_all_entities` with `despawn` (not `iteration`/`mutation`); `read_components` belongs to `read`.
+
+Release sweeps use the crates.io `nagara_ecs` version pinned in both manifests and `Cargo.lock`.
+
 ## Guardrails
 
 - Do not run the full sweep or start a baseline automatically; owner-only.
 - Do not change `release` profile, LTO, codegen units, or `target-cpu` for recorded measurements.
 - Do not use `release-fast`, `NAGARA_TYPE_COUNT<1024`, or debug builds for published numbers.
 - Do not remove arms/features from a comparison run; local experiments only.
+- Do not mix CSVs whose provenance is not pinned; see "Sweep provenance" above and `results/README.md`.
 - Do not rewrite git history or move the frozen baseline commit.
