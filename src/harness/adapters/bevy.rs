@@ -119,7 +119,7 @@ pub(super) mod bevy_arm {
             K::DespawnFiltered50Pct => {
                 Prepared::DespawnFiltered(world.query_filtered::<Entity, With<B2>>())
             }
-            K::IterDespawn10Pct => {
+            K::IterDespawn10Pct | K::UpdateAndReap => {
                 Prepared::IterDespawn(world.query::<(Entity, &'static mut B0, &'static B1)>())
             }
             K::UnusedQuery => {
@@ -259,7 +259,8 @@ pub(super) mod bevy_arm {
                 | K::ReadFiltered
                 | K::ReadOptional
                 | K::ReadChanged
-                | K::IterDespawn10Pct => spec.components == 2,
+                | K::IterDespawn10Pct
+                | K::UpdateAndReap => spec.components == 2,
                 K::ReadComponentsBlock
                 | K::ReadFragmentedBlock
                 | K::WriteComponentsBlock
@@ -607,7 +608,7 @@ pub(super) mod bevy_arm {
                     }
                     despawned
                 }
-                K::IterDespawn10Pct => {
+                K::IterDespawn10Pct | K::UpdateAndReap => {
                     let mut to_despawn = Vec::new();
                     let mut count = 0u64;
                     if let Prepared::IterDespawn(q) = &mut fx.prepared {
@@ -684,6 +685,11 @@ pub(super) mod bevy_arm {
                     &fx.entities,
                     iter_despawn_hit,
                     |entity| fx.world.get_entity(entity).is_ok(),
+                ),
+                K::UpdateAndReap => check_update_and_reap(
+                    &fx.entities,
+                    |entity| fx.world.get_entity(entity).is_ok(),
+                    |entity| Some((fx.world.get::<B0>(entity)?.0, fx.world.get::<B1>(entity)?.0)),
                 ),
                 _ => Ok(()),
             }
@@ -921,14 +927,12 @@ pub(super) mod type_bevy {
             n as u64
         }
 
-        fn spawn_for_despawn(fx: &mut Fixture, n: usize, types: usize) -> u64 {
-            fx.entities.reserve(n);
-            for i in 0..n {
+        fn spawn_for_despawn(fx: &mut Fixture, n: usize, types: usize, layout: Layout) -> u64 {
+            spawn_despawn_fixture(&mut fx.entities, n, types, layout, |ty| {
                 let e = fx.world.spawn((Ty0(1), Ty1(2))).id();
-                BEVY_INSERT[varying_type(i, types)](&mut fx.world, e);
-                fx.entities.push(e);
-            }
-            n as u64
+                BEVY_INSERT[ty](&mut fx.world, e);
+                e
+            })
         }
 
         fn despawn(fx: &mut Fixture, n: usize) -> u64 {

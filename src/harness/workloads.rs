@@ -9,6 +9,7 @@ pub enum Layout {
     Modular,
     Sparse,
     Random,
+    Grouped,
 }
 
 impl Layout {
@@ -18,6 +19,7 @@ impl Layout {
             "modular" => Some(Self::Modular),
             "sparse" => Some(Self::Sparse),
             "random" => Some(Self::Random),
+            "grouped" => Some(Self::Grouped),
             _ => None,
         }
     }
@@ -28,13 +30,14 @@ impl Layout {
             Self::Modular => "modular",
             Self::Sparse => "sparse",
             Self::Random => "random",
+            Self::Grouped => "grouped",
         }
     }
 
     /// Default fragmentation fraction for sparse/random layouts.
     pub fn density(self) -> f32 {
         match self {
-            Self::Dense | Self::Modular => 1.0,
+            Self::Dense | Self::Modular | Self::Grouped => 1.0,
             Self::Sparse | Self::Random => 0.5,
         }
     }
@@ -63,6 +66,7 @@ pub enum WorkloadKind {
     WriteComponents,
     WriteComponentsBlock,
     IterDespawn10Pct,
+    UpdateAndReap,
     ParWriteComponents,
     ParWriteHeavy,
     ParWriteHeavyBlock,
@@ -101,6 +105,7 @@ impl WorkloadKind {
             | Self::ReadChanged
             | Self::MultiQuery
             | Self::IterDespawn10Pct
+            | Self::UpdateAndReap
             | Self::RandomEntityGet
             | Self::RandomEntityWrite
             | Self::ReadComponentsBlock
@@ -201,6 +206,7 @@ pub const WORKLOADS: &[WorkloadDef] = &[
     def!("query", "multi_query", WorkloadKind::MultiQuery, C_TWO),
     def!("tracking", "read_changed", WorkloadKind::ReadChanged, C_TWO),
     def!("structural_iter", "iter_despawn_10pct", WorkloadKind::IterDespawn10Pct, C_TWO),
+    def!("structural_iter", "update_and_reap", WorkloadKind::UpdateAndReap, C_TWO),
     def!("parallel", "par_write_components", WorkloadKind::ParWriteComponents, C_TWO),
     def!("parallel", "par_write_heavy", WorkloadKind::ParWriteHeavy, C_TWO),
     def!("parallel", "par_write_heavy_block", WorkloadKind::ParWriteHeavyBlock, C_TWO),
@@ -292,6 +298,7 @@ pub fn present(layout: Layout, i: usize, k: usize, density: f32) -> bool {
         Layout::Modular => k == 0 || i.is_multiple_of(k + 1),
         Layout::Sparse => k == 0 || rand01((i as u64) << 8 | k as u64) < density,
         Layout::Random => rand01((i as u64) << 8 | k as u64) < density,
+        Layout::Grouped => unreachable!("grouped layout is only for type-lane despawn"),
     }
 }
 
@@ -355,6 +362,10 @@ mod tests {
             vec!["read_components", "read_components_block"]
         );
         assert_eq!(
+            names(Some("structural_iter")),
+            vec!["iter_despawn_10pct", "update_and_reap"]
+        );
+        assert_eq!(
             names(Some("lookup")),
             vec!["random_entity_get", "random_entity_write"]
         );
@@ -416,6 +427,7 @@ mod tests {
             WorkloadKind::MultiQuery,
             WorkloadKind::WriteComponentsBlock,
             WorkloadKind::IterDespawn10Pct,
+            WorkloadKind::UpdateAndReap,
             WorkloadKind::RandomEntityGet,
             WorkloadKind::RandomEntityWrite,
         ] {

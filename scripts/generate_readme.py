@@ -32,6 +32,7 @@ LANE_ORDER = [
     "base",
     "block",
     "types",
+    "types+grouped",
     "types+block",
     "parallel",
     "block+parallel",
@@ -127,8 +128,8 @@ WORKLOAD_INFO: list[tuple[str, str, str, str]] = [
     (
         "despawn",
         "despawn_all_entities",
-        "`N`, `T`",
-        "Despawn all `N` entities one-by-one (standard or spread across `T` registered types).",
+        "`N`, `T`, layout",
+        "Despawn all `N` entities one ID at a time. The type-count lane supports the default round-robin fixture and [`--layout grouped`](FAIRNESS.md#wide-despawn_all_entities-layouts).",
     ),
     (
         "despawn",
@@ -207,6 +208,12 @@ WORKLOAD_INFO: list[tuple[str, str, str, str]] = [
         "iter_despawn_10pct",
         "`N`",
         "Iterate `(C0, C1)`, despawning 10% of matching entities and mutating survivors (`Query::entities` on `nagara_ecs`).",
+    ),
+    (
+        "structural_iter",
+        "update_and_reap",
+        "`N`",
+        "Same update and despawn workload using `Query::retain_mut` on `nagara_ecs`. See [methodology and run command](FAIRNESS.md#running-update_and_reap).",
     ),
     (
         "parallel",
@@ -384,7 +391,7 @@ def build_workload_tables(timings_rows: list[dict[str, str]]) -> tuple[list[str]
 
             total_cells += len(cells)
             keys = sorted(cells.keys())
-            has_types = len({k[1] for k in keys}) > 1
+            has_types = len({k[1] for k in keys}) > 1 or any(k[3] == "grouped" for k in keys)
             has_comps = len({k[2] for k in keys}) > 1
             has_layout = any(k[3] not in ("dense", "type_fragmented") for k in keys)
 
@@ -458,17 +465,23 @@ def generate() -> str:
         lb_rows, "live_bytes", min_participants=2
     )
     workload_lines, _seen_workloads, _total_cells = build_workload_tables(timings_rows)
+    measured_versions = sorted({
+        r["arm_version"]
+        for r in timings_rows
+        if r["arm"] == "nagara_ecs" and r["arm_version"] and r["ns_entity_in_world_median"]
+    })
+    measured_label = ", ".join(f"`{version}`" for version in measured_versions)
 
     out: list[str] = [
         '<p align="center">',
-        '  <img src="https://img.shields.io/badge/version-0.1.0-blue?style=for-the-badge" alt="Version 0.1.0">',
-        '  <img src="https://img.shields.io/badge/nagara__ecs-0.2.0-brightgreen?style=for-the-badge" alt="nagara_ecs 0.2.0">',
+        '  <img src="https://img.shields.io/badge/version-0.2.0-blue?style=for-the-badge" alt="Version 0.2.0">',
+        '  <img src="https://img.shields.io/badge/nagara__ecs-0.2.1-brightgreen?style=for-the-badge" alt="nagara_ecs 0.2.1">',
         '  <img src="https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-lightgrey?style=for-the-badge" alt="MIT OR Apache-2.0">',
         "</p>",
         "",
         "# nagara_ecs_bench — Cross-Framework Rust ECS Benchmarks",
         "",
-        "Standalone, reproducible benchmark suite comparing [`nagara_ecs`](https://github.com/EgorLin/nagara_ecs) (`0.2.0`) against [`hecs`](https://github.com/Ralith/hecs), [`bevy_ecs`](https://github.com/bevyengine/bevy), [`shipyard`](https://github.com/leudz/shipyard), and [`flecs_ecs`](https://github.com/Indra-db/Flecs-Rust). All frameworks are installed automatically via Cargo.",
+        "Standalone, reproducible benchmark suite comparing [`nagara_ecs`](https://github.com/EgorLin/nagara_ecs) (`0.2.1`) against [`hecs`](https://github.com/Ralith/hecs), [`bevy_ecs`](https://github.com/bevyengine/bevy), [`shipyard`](https://github.com/leudz/shipyard), and [`flecs_ecs`](https://github.com/Indra-db/Flecs-Rust). All frameworks are installed automatically via Cargo.",
         "",
         "[Leaderboards](#leaderboards) · [Results by Workload](#results-by-workload) · [Running Benchmarks](#running-benchmarks) · [Methodology](FAIRNESS.md)",
         "",
@@ -476,7 +489,7 @@ def generate() -> str:
         "",
         "| Framework | Crate & Version | Role | Storage Model |",
         "|---|---|---|---|",
-        "| `nagara_ecs` | `nagara_ecs 0.2.0` | `subject` | Inverted Hierarchical Bitmap (256-slot pages) |",
+        "| `nagara_ecs` | `nagara_ecs 0.2.1` | `subject` | Inverted Hierarchical Bitmap (256-slot pages) |",
         "| `hecs` | `hecs 0.11.2` | `gate` | Archetype |",
         "| `bevy_ecs` | `bevy_ecs 0.20.0` | `gate` | Archetype / table + opt-in `SparseSet` |",
         "| `shipyard` | `shipyard 0.11.5` | `gate` | Sparse set + grouping |",
@@ -486,6 +499,10 @@ def generate() -> str:
         "",
         "## Leaderboards",
         "",
+        *(
+            [f"The results below use `nagara_ecs` {measured_label}. See [result provenance](results/README.md).", ""]
+            if measured_versions else []
+        ),
         f"- **Host:** {prov.get('host', '')} (`linux x86_64`), `{prov.get('rustc', '')}`, `{prov.get('allocator', 'system')}` allocator, pinned core `2` for single-core runs",
         f"- **Coverage:** `{prov.get('cells', '0')}` measured cells (`{prov.get('raw_rows', '0')}` raw rows), `{prov.get('gate_valid', '0')}` gate-valid, `{prov.get('mismatches', '0')}` count mismatches (`{prov.get('invalid_cells', '0')}` cells flagged for instability only)",
         "",
@@ -524,6 +541,7 @@ def generate() -> str:
         "  - `parallel`: multi-threaded queries across all worker threads (unpinned).",
         "  - `block+parallel`: multi-threaded contiguous block/slice iteration (`nagara_ecs` & `flecs` only).",
         "  - `types+parallel`: multi-threaded queries across `T = 64..1024` registered types.",
+        "  - `types+grouped`: one-ID-at-a-time despawn after spawning entities grouped by component set.",
         "- **Live memory:** `nagara_ecs` achieves the lowest live heap bytes/entity across dense workloads; wider type registries (`T=64..1024`) trade higher live bytes for `O(1)` bitmask iteration and parallel scaling.",
         "- **`flecs` allocator:** `flecs_ecs` C allocations are routed through `ecs_os_api` into `CountingAllocator` with exact requested-byte accounting (excluding internal size headers). `flecs_ecs::World::new()` with default features initializes ~1.81 MB of built-in C modules/metadata per world, which dominates `live_bytes/entity` at `N=1,000` and amortizes at `N=100,000`.",
         "- **Full CSVs:** [`results/report/report.md`](results/report/report.md) ([`timings.csv`](results/report/timings.csv), [`memory.csv`](results/report/memory.csv), [`leaderboard.csv`](results/report/leaderboard.csv), [`issues.csv`](results/report/issues.csv), [`rounds.csv`](results/report/rounds.csv)).",
@@ -570,7 +588,7 @@ def generate() -> str:
         "- `--entities <n>`: entities per cell (default `100000`)",
         "- `--components <list>`: comma-separated arities (e.g. `1,2,4,8`)",
         "- `--types <list>`: type-count lane (e.g. `64,256,512,1024`)",
-        "- `--layout <name>`: `dense | modular | sparse | random` (for `read_fragmented*`)",
+        "- `--layout <name>`: `dense | modular | sparse | random` (for `read_fragmented*`), or `grouped` (for `despawn_all_entities` with `--types >= 3`)",
         "- `--density <0.0..=1.0>`: fragmentation density (for `read_fragmented*`)",
         "- `--protocol <gate|probe>`: `gate` (default) or `probe`",
         "- `--arms <list>`: filter arms (e.g. `nagara_ecs,hecs`)",
@@ -582,7 +600,7 @@ def generate() -> str:
         "</details>",
         "",
         "<details>",
-        "<summary>Workload definitions (27 workloads across 10 families)</summary>",
+        f"<summary>Workload definitions ({len(WORKLOAD_INFO)} workloads across {len(FAMILY_ORDER)} families)</summary>",
         "",
     ]
 

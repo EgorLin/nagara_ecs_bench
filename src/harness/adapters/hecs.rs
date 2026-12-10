@@ -76,7 +76,8 @@ pub(super) mod hecs_arm {
                 K::ReadFragmented
                 | K::ReadFiltered
                 | K::ReadOptional
-                | K::IterDespawn10Pct => spec.components == 2,
+                | K::IterDespawn10Pct
+                | K::UpdateAndReap => spec.components == 2,
                 K::ReadComponentsBlock
                 | K::ReadFragmentedBlock
                 | K::WriteComponentsBlock
@@ -404,7 +405,7 @@ pub(super) mod hecs_arm {
                     }
                     despawned
                 }
-                K::IterDespawn10Pct => {
+                K::IterDespawn10Pct | K::UpdateAndReap => {
                     let mut to_despawn = Vec::new();
                     let mut count = 0u64;
                     for (e, (a, b)) in fx.world.query_mut::<(Entity, (&mut C0, &C1))>() {
@@ -451,6 +452,16 @@ pub(super) mod hecs_arm {
                     &fx.entities,
                     iter_despawn_hit,
                     |entity| fx.world.contains(entity),
+                ),
+                K::UpdateAndReap => check_update_and_reap(
+                    &fx.entities,
+                    |entity| fx.world.contains(entity),
+                    |entity| {
+                        Some((
+                            fx.world.get::<&C0>(entity).ok()?.0,
+                            fx.world.get::<&C1>(entity).ok()?.0,
+                        ))
+                    },
                 ),
                 _ => Ok(()),
             }
@@ -684,14 +695,12 @@ pub(super) mod type_hecs {
             n as u64
         }
 
-        fn spawn_for_despawn(fx: &mut Fixture, n: usize, types: usize) -> u64 {
-            fx.entities.reserve(n);
-            for i in 0..n {
+        fn spawn_for_despawn(fx: &mut Fixture, n: usize, types: usize, layout: Layout) -> u64 {
+            spawn_despawn_fixture(&mut fx.entities, n, types, layout, |ty| {
                 let e = fx.world.spawn((Ty0(1), Ty1(2)));
-                HECS_INSERT[varying_type(i, types)](&mut fx.world, e);
-                fx.entities.push(e);
-            }
-            n as u64
+                HECS_INSERT[ty](&mut fx.world, e);
+                e
+            })
         }
 
         fn despawn(fx: &mut Fixture, n: usize) -> u64 {

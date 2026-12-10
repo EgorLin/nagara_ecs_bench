@@ -116,7 +116,7 @@ mod tests {
             match op {
                 TypeOp::Spawn => assert_eq!(A::spawn(&mut fx, n, types), n as u64, "{op:?}"),
                 TypeOp::Despawn => {
-                    assert_eq!(A::spawn_for_despawn(&mut fx, n, types), n as u64);
+                    assert_eq!(A::spawn_for_despawn(&mut fx, n, types, Layout::Dense), n as u64);
                     assert_eq!(A::despawn(&mut fx, n), n as u64, "{op:?}");
                 }
                 TypeOp::Read => {
@@ -679,7 +679,7 @@ mod tests {
         let mut fixture = A::empty(n, types, TypeOp::Despawn);
         assert_eq!(A::register(&mut fixture, types), types as u64);
         A::clear_scratch(&mut fixture);
-        assert_eq!(A::spawn_for_despawn(&mut fixture, n, types), n as u64);
+        assert_eq!(A::spawn_for_despawn(&mut fixture, n, types, Layout::Dense), n as u64);
         assert!(
             A::validate_run(&mut fixture, TypeOp::Despawn).is_err(),
             "{} must reject live type-lane original ids",

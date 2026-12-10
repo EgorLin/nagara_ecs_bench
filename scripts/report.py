@@ -534,6 +534,8 @@ def lane_info(params: dict[str, str]) -> dict[str, object]:
     flags: list[str] = []
     if is_types:
         flags.append("types")
+    if layout == "grouped":
+        flags.append("grouped")
     if is_block:
         flags.append("block")
     if is_parallel:
@@ -1515,6 +1517,7 @@ WORKLOAD_FAMILY_MAP = {
     "multi_query": "query",
     "read_changed": "tracking",
     "iter_despawn_10pct": "structural_iter",
+    "update_and_reap": "structural_iter",
 }
 
 

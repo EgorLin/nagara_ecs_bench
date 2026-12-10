@@ -63,7 +63,7 @@ FAMILY_WORKLOADS: dict[str, tuple[str, list[str]]] = {
         ],
     ),
     "tracking": ("Tracking", ["read_changed"]),
-    "structural_iter": ("Structural Iteration", ["iter_despawn_10pct"]),
+    "structural_iter": ("Structural Iteration", ["iter_despawn_10pct", "update_and_reap"]),
     "parallel": (
         "Parallel",
         ["par_write_components", "par_write_heavy", "par_write_heavy_block", "par_read_heavy"],
@@ -75,6 +75,7 @@ LANE_ORDER = [
     "base",
     "block",
     "types",
+    "types+grouped",
     "types+block",
     "parallel",
     "block+parallel",
@@ -453,7 +454,7 @@ def render_family_svg(
                     ],
                 }
             )
-        elif len(all_c) > 1:
+        if len(all_c) > 1:
             row_panels.append(
                 {
                     "kind": "line",
@@ -462,19 +463,37 @@ def render_family_svg(
                     "cells": [(wl, 100000, 1, c, l0) for c in all_c],
                 }
             )
-        elif len(all_l) > 1:
+        else:
             lay_order = [lay for lay in ("dense", "modular", "sparse", "random") if lay in all_l]
             lay_short = {"dense": "dense", "modular": "mod", "sparse": "sparse", "random": "rand"}
-            row_panels.append(
-                {
-                    "kind": "line",
-                    "title": f"{wl} — layout (N=100k)",
-                    "x_labels": [lay_short.get(lay, lay) for lay in lay_order],
-                    "cells": [(wl, 100000, 1, c0, lay) for lay in lay_order],
-                }
-            )
+            if len(lay_order) > 1:
+                row_panels.append(
+                    {
+                        "kind": "line",
+                        "title": f"{wl} — layout (N=100k)",
+                        "x_labels": [lay_short.get(lay, lay) for lay in lay_order],
+                        "cells": [(wl, 100000, 1, c0, lay) for lay in lay_order],
+                    }
+                )
 
         workload_rows.append(row_panels)
+        grouped_cells = [(n, t, c) for n, t, c, layout in axes if layout == "grouped"]
+        if grouped_cells:
+            n, t, c = max(
+                grouped_cells,
+                key=lambda cell: ((wl, *cell, "type_fragmented") in data, cell),
+            )
+            workload_rows.append([
+                {
+                    "kind": "line",
+                    "title": f"{wl} — wide layouts (N={n:,}, T={t}, C={c})",
+                    "x_labels": ["round-robin", "grouped"],
+                    "cells": [
+                        (wl, n, t, c, "type_fragmented"),
+                        (wl, n, t, c, "grouped"),
+                    ],
+                },
+            ])
 
     if not workload_rows:
         return

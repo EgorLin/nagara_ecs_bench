@@ -244,5 +244,6 @@ mod tests {
         assert!(parse(&["--density", "1.5"]).is_err());
         assert!(parse(&["--protocol", "fast"]).is_err());
         assert!(parse(&["--layout", "clustered"]).is_err());
+        assert_eq!(parse(&["--layout", "grouped"]).unwrap().layout, Some(Layout::Grouped));
     }
 }

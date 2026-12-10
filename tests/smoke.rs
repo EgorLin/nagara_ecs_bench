@@ -72,6 +72,34 @@ fn smoke_every_family() {
 }
 
 #[test]
+fn update_and_reap_smoke() {
+    let _guard = LOCK.lock().unwrap();
+    let manifest = Manifest::load("matrix.toml").expect("manifest");
+    let params = params(&[
+        "--family",
+        "structural_iter",
+        "--workload",
+        "update_and_reap",
+        "--entities",
+        "4111",
+        "--protocol",
+        "probe",
+    ]);
+    let output = runner::run(&params, &manifest, &env(), Protocol::from_kind(params.protocol))
+        .expect("update_and_reap");
+
+    assert_eq!(output.raw.len(), manifest.arms.len());
+    for row in &output.raw {
+        assert_eq!(row.components, 2);
+        assert!(row.ns_op.is_some(), "{}: {}", row.arm, row.note);
+        assert_eq!(row.validity, "probe", "{}: {}", row.arm, row.note);
+        if row.arm == "nagara_ecs" {
+            assert_eq!(row.arm_version, "0.2.1");
+        }
+    }
+}
+
+#[test]
 fn type_lane_smoke() {
     let _guard = LOCK.lock().unwrap();
     let manifest = Manifest::load("matrix.toml").expect("manifest");
@@ -107,4 +135,30 @@ fn type_lane_smoke() {
             .iter()
             .all(|row| row.layout == "type_fragmented")
     );
+}
+
+#[test]
+fn wide_despawn_layouts_smoke() {
+    let _guard = LOCK.lock().unwrap();
+    let manifest = Manifest::load("matrix.toml").expect("manifest");
+    let run_env = env();
+    for (flags, expected_layout) in [
+        (&[][..], "type_fragmented"),
+        (&["--layout", "grouped"][..], "grouped"),
+    ] {
+        let mut args = vec![
+            "--family", "despawn", "--workload", "despawn_all_entities",
+            "--types", "64", "--entities", "259", "--protocol", "probe",
+        ];
+        args.extend_from_slice(flags);
+        let params = params(&args);
+        let output = runner::run(&params, &manifest, &run_env, Protocol::from_kind(params.protocol))
+            .expect("type-lane despawn");
+        assert_eq!(output.raw.len(), manifest.arms.len());
+        for row in output.raw {
+            assert_eq!(row.layout, expected_layout);
+            assert_eq!(row.validity, "probe", "{}: {}", row.arm, row.note);
+            assert!(row.ns_op.is_some(), "{}: {}", row.arm, row.note);
+        }
+    }
 }

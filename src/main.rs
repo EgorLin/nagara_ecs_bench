@@ -98,7 +98,8 @@ fn print_help() {
          --entities <n>          entities per cell (default 100000)\n\
          --components <list>     comma-separated component arities, e.g. 1,2,4,8\n\
          --types <list>          type-count lane, e.g. 64,256,512,1024\n\
-         --layout <layout>       dense | modular | sparse | random\n\
+         --layout <layout>       dense | modular | sparse | random (fragmentation)\n\
+                                grouped (despawn_all_entities with --types >= 3)\n\
          --density <0.0..=1.0>   fragmentation density (for read_fragmented*)\n\
          --protocol <profile>    gate (default) | probe\n\
          --arms <list>           comma-separated arm filter, e.g. nagara_ecs,hecs\n\

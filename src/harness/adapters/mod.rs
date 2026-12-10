@@ -23,6 +23,7 @@ use hecs::{hecs_arm, type_hecs};
 use nagara::{nagara_arm, type_nagara};
 use shipyard::{shipyard_arm, type_shipyard};
 use crate::harness::report::Report;
+use crate::harness::workloads::Layout;
 
 // ------------------------------------------------------------------ dispatch
 
@@ -127,7 +128,7 @@ pub fn validate_standard(kind: ArmKind, spec: &FixtureSpec) -> Option<String> {
     }
 }
 
-fn type_count_error<A: TypeBackend>(op: TypeOp, n: usize, types: usize) -> Option<String> {
+fn type_count_error<A: TypeBackend>(op: TypeOp, n: usize, types: usize, layout: Layout) -> Option<String> {
     if !A::supports(op) {
         return None;
     }
@@ -135,9 +136,9 @@ fn type_count_error<A: TypeBackend>(op: TypeOp, n: usize, types: usize) -> Optio
     A::register(&mut fx, types);
     A::clear_scratch(&mut fx);
     let observed = match op {
-        TypeOp::Spawn => A::spawn_for_despawn(&mut fx, n, types),
+        TypeOp::Spawn => A::spawn_for_despawn(&mut fx, n, types, layout),
         TypeOp::Despawn => {
-            A::spawn_for_despawn(&mut fx, n, types);
+            A::spawn_for_despawn(&mut fx, n, types, layout);
             A::despawn(&mut fx, n)
         }
         TypeOp::Read => {
@@ -174,13 +175,13 @@ fn type_count_error<A: TypeBackend>(op: TypeOp, n: usize, types: usize) -> Optio
     A::validate_run(&mut fx, op).err()
 }
 
-pub fn validate_type(kind: ArmKind, op: TypeOp, n: usize, types: usize) -> Option<String> {
+pub fn validate_type(kind: ArmKind, op: TypeOp, n: usize, types: usize, layout: Layout) -> Option<String> {
     match kind {
-        ArmKind::Nagara => type_count_error::<type_nagara::B>(op, n, types),
-        ArmKind::Hecs => type_count_error::<type_hecs::B>(op, n, types),
-        ArmKind::Bevy => type_count_error::<type_bevy::B>(op, n, types),
-        ArmKind::Shipyard => type_count_error::<type_shipyard::B>(op, n, types),
-        ArmKind::Flecs => type_count_error::<type_flecs::B>(op, n, types),
+        ArmKind::Nagara => type_count_error::<type_nagara::B>(op, n, types, layout),
+        ArmKind::Hecs => type_count_error::<type_hecs::B>(op, n, types, layout),
+        ArmKind::Bevy => type_count_error::<type_bevy::B>(op, n, types, layout),
+        ArmKind::Shipyard => type_count_error::<type_shipyard::B>(op, n, types, layout),
+        ArmKind::Flecs => type_count_error::<type_flecs::B>(op, n, types, layout),
     }
 }
 
@@ -188,6 +189,7 @@ fn measure_type_backend<A: TypeBackend>(
     op: TypeOp,
     n: usize,
     types: usize,
+    layout: Layout,
     cfg: &super::protocol::Config,
 ) -> Option<Report> {
     if !A::supports(op) {
@@ -221,7 +223,7 @@ fn measure_type_backend<A: TypeBackend>(
                 let mut fx = A::empty(n, types, op);
                 A::register(&mut fx, types);
                 A::clear_scratch(&mut fx);
-                A::spawn_for_despawn(&mut fx, n, types);
+                A::spawn_for_despawn(&mut fx, n, types, layout);
                 fx
             },
             |fx| A::despawn(fx, n),
@@ -256,14 +258,15 @@ pub fn measure_type(
     op: TypeOp,
     n: usize,
     types: usize,
+    layout: Layout,
     cfg: &super::protocol::Config,
 ) -> Option<Report> {
     match kind {
-        ArmKind::Nagara => measure_type_backend::<type_nagara::B>(op, n, types, cfg),
-        ArmKind::Hecs => measure_type_backend::<type_hecs::B>(op, n, types, cfg),
-        ArmKind::Bevy => measure_type_backend::<type_bevy::B>(op, n, types, cfg),
-        ArmKind::Shipyard => measure_type_backend::<type_shipyard::B>(op, n, types, cfg),
-        ArmKind::Flecs => measure_type_backend::<type_flecs::B>(op, n, types, cfg),
+        ArmKind::Nagara => measure_type_backend::<type_nagara::B>(op, n, types, layout, cfg),
+        ArmKind::Hecs => measure_type_backend::<type_hecs::B>(op, n, types, layout, cfg),
+        ArmKind::Bevy => measure_type_backend::<type_bevy::B>(op, n, types, layout, cfg),
+        ArmKind::Shipyard => measure_type_backend::<type_shipyard::B>(op, n, types, layout, cfg),
+        ArmKind::Flecs => measure_type_backend::<type_flecs::B>(op, n, types, layout, cfg),
     }
 }
 

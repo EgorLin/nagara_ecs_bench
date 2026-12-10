@@ -247,7 +247,7 @@ pub(super) mod flecs_arm {
                 )>(world)),
                 _ => Prepared::None,
             },
-            K::WriteComponentsBlock | K::IterDespawn10Pct => {
+            K::WriteComponentsBlock | K::IterDespawn10Pct | K::UpdateAndReap => {
                 Prepared::Write2(cached::<(&'static mut F0, &'static F1)>(world))
             }
             K::ReadOptional => {
@@ -401,9 +401,11 @@ pub(super) mod flecs_arm {
                 K::DespawnFiltered50Pct => spec.components == 3,
                 K::ReadComponents => matches!(spec.components, 1 | 2 | 4 | 8),
                 K::WriteComponents => matches!(spec.components, 2 | 4 | 8),
-                K::ReadFragmented | K::ReadFiltered | K::ReadOptional | K::IterDespawn10Pct => {
-                    spec.components == 2
-                }
+                K::ReadFragmented
+                | K::ReadFiltered
+                | K::ReadOptional
+                | K::IterDespawn10Pct
+                | K::UpdateAndReap => spec.components == 2,
                 K::ReadComponentsBlock => matches!(spec.components, 1 | 2),
                 K::ReadFragmentedBlock
                 | K::WriteComponentsBlock
@@ -749,7 +751,7 @@ pub(super) mod flecs_arm {
                     }
                     despawned
                 }
-                K::IterDespawn10Pct => {
+                K::IterDespawn10Pct | K::UpdateAndReap => {
                     let mut count = 0u64;
                     if let Prepared::Write2(q) = &fx.prepared {
                         fx.world.defer(|| {
@@ -797,6 +799,17 @@ pub(super) mod flecs_arm {
                     &fx.entities,
                     iter_despawn_hit,
                     |entity| fx.world.is_alive(entity),
+                ),
+                K::UpdateAndReap => check_update_and_reap(
+                    &fx.entities,
+                    |entity| fx.world.is_alive(entity),
+                    |id| {
+                        let entity = fx.world.entity_from_id(id);
+                        Some((
+                            entity.try_get::<&F0>(|c| c.0)?,
+                            entity.try_get::<&F1>(|c| c.0)?,
+                        ))
+                    },
                 ),
                 _ => Ok(()),
             }
@@ -1122,14 +1135,12 @@ pub(super) mod type_flecs {
             n as u64
         }
 
-        fn spawn_for_despawn(fx: &mut Fixture, n: usize, types: usize) -> u64 {
-            fx.entities.reserve(n);
-            for i in 0..n {
+        fn spawn_for_despawn(fx: &mut Fixture, n: usize, types: usize, layout: Layout) -> u64 {
+            spawn_despawn_fixture(&mut fx.entities, n, types, layout, |ty| {
                 let e = fx.world.entity().set(Ty0(1)).set(Ty1(2)).id();
-                FLECS_SET[varying_type(i, types)](&fx.world, e);
-                fx.entities.push(e);
-            }
-            n as u64
+                FLECS_SET[ty](&fx.world, e);
+                e
+            })
         }
 
         fn despawn(fx: &mut Fixture, n: usize) -> u64 {

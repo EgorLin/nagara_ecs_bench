@@ -117,7 +117,14 @@ fn expand(def: &WorkloadDef, params: &Params, entities: usize) -> Result<Vec<Cel
     if params.types.is_some() && !def.kind.supports_types() {
         return Err(format!("--types is not supported by workload `{}`", def.name));
     }
-    if params.layout.is_some() && !def.kind.supports_layout() {
+    let grouped = params.layout == Some(Layout::Grouped);
+    if grouped
+        && (def.kind != WorkloadKind::DespawnAllEntities
+            || !params.types.as_ref().is_some_and(|types| types.iter().all(|&count| count >= 3)))
+    {
+        return Err("--layout grouped requires despawn_all_entities and --types >= 3".into());
+    }
+    if params.layout.is_some() && !grouped && !def.kind.supports_layout() {
         return Err(format!(
             "--layout is only valid for read_fragmented / read_fragmented_block; `{}` does not use it",
             def.name
@@ -221,7 +228,7 @@ fn expand(def: &WorkloadDef, params: &Params, entities: usize) -> Result<Vec<Cel
                         entities,
                         components: 2,
                         types,
-                        layout: Layout::Dense,
+                        layout: if grouped { Layout::Grouped } else { Layout::Dense },
                         density: 1.0,
                         capacity: entities,
                     },
@@ -311,7 +318,7 @@ fn measure_cell(
         .map(|arm| {
             let kind = ArmKind::from_name(&arm.name).expect("arm name validated");
             match cell.type_op {
-                Some(op) => validate_type(kind, op, cell.spec.entities, cell.spec.types),
+                Some(op) => validate_type(kind, op, cell.spec.entities, cell.spec.types, cell.spec.layout),
                 None => validate_standard(kind, &cell.spec),
             }
         })
@@ -326,7 +333,7 @@ fn measure_cell(
                 .ok_or_else(|| format!("unknown arm `{}`", arm.name))?;
             let load = super::read_load1();
             let report = match cell.type_op {
-                Some(op) => measure_type(kind, op, cell.spec.entities, cell.spec.types, &cfg),
+                Some(op) => measure_type(kind, op, cell.spec.entities, cell.spec.types, cell.spec.layout, &cfg),
                 None => measure_standard(kind, &cell.spec, &cfg),
             };
             measured.push(MeasuredArm {
@@ -446,7 +453,7 @@ fn base_row(
         entities: spec.entities,
         components: spec.components,
         types: spec.types,
-        layout: if spec.type_lane() {
+        layout: if spec.type_lane() && spec.layout != Layout::Grouped {
             "type_fragmented".to_string()
         } else {
             spec.layout.as_str().to_string()

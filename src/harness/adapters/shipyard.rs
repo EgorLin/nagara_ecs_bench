@@ -3,7 +3,7 @@ use super::common::*;
 pub(super) mod shipyard_arm {
     use super::*;
     use rayon::prelude::ParallelIterator;
-    use shipyard::{EntityId, Get, IntoIter, View, ViewMut, World};
+    use shipyard::{EntitiesView, EntityId, Get, IntoIter, View, ViewMut, World};
 
     pub struct Fixture {
         pub world: World,
@@ -83,7 +83,8 @@ pub(super) mod shipyard_arm {
                 K::ReadFragmented
                 | K::ReadFiltered
                 | K::ReadOptional
-                | K::IterDespawn10Pct => spec.components == 2,
+                | K::IterDespawn10Pct
+                | K::UpdateAndReap => spec.components == 2,
                 K::ReadComponentsBlock
                 | K::ReadFragmentedBlock
                 | K::WriteComponentsBlock
@@ -417,7 +418,7 @@ pub(super) mod shipyard_arm {
                     }
                     despawned
                 }
-                K::IterDespawn10Pct => {
+                K::IterDespawn10Pct | K::UpdateAndReap => {
                     let mut to_despawn = Vec::new();
                     let mut count = 0u64;
                     {
@@ -469,6 +470,15 @@ pub(super) mod shipyard_arm {
                     iter_despawn_hit,
                     |entity| fx.world.is_entity_alive(entity),
                 ),
+                K::UpdateAndReap => {
+                    let (entities, c0, c1) =
+                        fx.world.borrow::<(EntitiesView, View<C0>, View<C1>)>().unwrap();
+                    check_update_and_reap(
+                        &fx.entities,
+                        |entity| entities.is_alive(entity),
+                        |entity| Some((c0.get(entity).ok()?.0, c1.get(entity).ok()?.0)),
+                    )
+                }
                 _ => Ok(()),
             }
         }
@@ -709,14 +719,12 @@ pub(super) mod type_shipyard {
             n as u64
         }
 
-        fn spawn_for_despawn(fx: &mut Fixture, n: usize, types: usize) -> u64 {
-            fx.entities.reserve(n);
-            for i in 0..n {
+        fn spawn_for_despawn(fx: &mut Fixture, n: usize, types: usize, layout: Layout) -> u64 {
+            spawn_despawn_fixture(&mut fx.entities, n, types, layout, |ty| {
                 let e = fx.world.add_entity((Ty0(1), Ty1(2)));
-                SHIPYARD_ADD[varying_type(i, types)](&mut fx.world, e);
-                fx.entities.push(e);
-            }
-            n as u64
+                SHIPYARD_ADD[ty](&mut fx.world, e);
+                e
+            })
         }
 
         fn despawn(fx: &mut Fixture, n: usize) -> u64 {

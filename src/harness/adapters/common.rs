@@ -93,7 +93,8 @@ impl FixtureSpec {
             | K::DespawnAllEntities
             | K::ReadChanged
             | K::ReadOptional
-            | K::IterDespawn10Pct => 2,
+            | K::IterDespawn10Pct
+            | K::UpdateAndReap => 2,
             K::ReadFiltered | K::DespawnFiltered50Pct => 3,
             K::SpawnMixed => 4,
             _ => self.components,
@@ -123,6 +124,7 @@ impl FixtureSpec {
             | K::WriteComponents
             | K::WriteComponentsBlock
             | K::IterDespawn10Pct
+            | K::UpdateAndReap
             | K::ParWriteComponents
             | K::ParWriteHeavy
             | K::ParWriteHeavyBlock
@@ -334,6 +336,34 @@ pub(super) fn check_partial_despawn<E: Copy>(
     Ok(())
 }
 
+/// Check the fate of every original ID and both fields of both survivor components.
+pub(super) fn check_update_and_reap<E: Copy>(
+    entities: &[E],
+    mut is_alive: impl FnMut(E) -> bool,
+    mut lookup: impl FnMut(E) -> Option<([f32; 2], [f32; 2])>,
+) -> Result<(), String> {
+    for (i, &entity) in entities.iter().enumerate() {
+        let alive = is_alive(entity);
+        if iter_despawn_hit(value(i, 0)[0] as usize) {
+            if alive {
+                return Err(format!("update_and_reap left entity {i} alive"));
+            }
+        } else {
+            if !alive {
+                return Err(format!("update_and_reap despawned surviving entity {i}"));
+            }
+            let expected = par_write_expected(i);
+            let actual = lookup(entity);
+            if actual != Some(expected) {
+                return Err(format!(
+                    "update_and_reap entity {i} left {actual:?}, expected {expected:?}"
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Untimed creation-sample postcondition for one `[f32; 2]` component.
 pub(super) fn expect_creation_component(
     entity: usize,
@@ -432,6 +462,30 @@ pub fn varying_type(i: usize, types: usize) -> usize {
     2 + (i % decoys)
 }
 
+/// Keep handles in logical entity order regardless of the untimed spawn order.
+pub(super) fn spawn_despawn_fixture<E: Copy>(
+    entities: &mut Vec<E>,
+    n: usize,
+    types: usize,
+    layout: Layout,
+    mut spawn: impl FnMut(usize) -> E,
+) -> u64 {
+    entities.reserve(n);
+    if layout == Layout::Grouped {
+        let mut logical_order = vec![None; n];
+        let decoys = types - 2;
+        for offset in 0..decoys.min(n) {
+            for index in (offset..n).step_by(decoys) {
+                logical_order[index] = Some(spawn(offset + 2));
+            }
+        }
+        entities.extend(logical_order.into_iter().map(Option::unwrap));
+    } else {
+        entities.extend((0..n).map(|index| spawn(varying_type(index, types))));
+    }
+    n as u64
+}
+
 /// One arm's fixture state for the generated distinct-type lane.
 pub trait TypeBackend {
     type Fixture;
@@ -457,7 +511,7 @@ pub trait TypeBackend {
     fn register(fx: &mut Self::Fixture, types: usize) -> u64;
     fn clear_scratch(fx: &mut Self::Fixture);
     fn spawn(fx: &mut Self::Fixture, n: usize, types: usize) -> u64;
-    fn spawn_for_despawn(fx: &mut Self::Fixture, n: usize, types: usize) -> u64;
+    fn spawn_for_despawn(fx: &mut Self::Fixture, n: usize, types: usize, layout: Layout) -> u64;
     fn despawn(fx: &mut Self::Fixture, n: usize) -> u64;
     fn read(fx: &mut Self::Fixture, n: usize) -> u64;
     fn read_block(_fx: &mut Self::Fixture, _n: usize) -> u64 {

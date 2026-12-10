@@ -228,6 +228,11 @@ pub(super) mod nagara_arm {
                 q.update(world);
                 Prepared::IterDespawn(q)
             }
+            K::UpdateAndReap => {
+                let mut q = Query::<(Write<C0>, Read<C1>), ()>::new();
+                q.update(world);
+                Prepared::Write2(q)
+            }
             K::WriteComponents => match components {
                 2 => {
                     let mut q = Query::<(Write<C0>, Read<C1>), ()>::new();
@@ -371,6 +376,7 @@ pub(super) mod nagara_arm {
                 | K::ReadOptional
                 | K::ReadChanged
                 | K::IterDespawn10Pct
+                | K::UpdateAndReap
                 | K::WriteComponentsBlock => spec.components == 2,
                 K::ParWriteComponents
                 | K::ParWriteHeavy
@@ -807,6 +813,21 @@ pub(super) mod nagara_arm {
                     }
                     count
                 }
+                K::UpdateAndReap => {
+                    let Prepared::Write2(q) = &mut fx.prepared else {
+                        unreachable!("update_and_reap requires a mutable query");
+                    };
+                    let mut count = 0u64;
+                    q.retain_mut(&mut fx.world, |(a, b)| {
+                        count += 1;
+                        if iter_despawn_hit(a.0[0] as usize) {
+                            return false;
+                        }
+                        a.0[0] += b.0[0];
+                        true
+                    });
+                    count
+                }
             }
         }
 
@@ -869,6 +890,14 @@ pub(super) mod nagara_arm {
                     &fx.entities,
                     iter_despawn_hit,
                     |entity| fx.world.entity(entity).is_some(),
+                ),
+                K::UpdateAndReap => check_update_and_reap(
+                    &fx.entities,
+                    |entity| fx.world.entity(entity).is_some(),
+                    |id| {
+                        let entity = fx.world.entity(id)?;
+                        Some((entity.get::<C0>()?.0, entity.get::<C1>()?.0))
+                    },
                 ),
                 _ => Ok(()),
             }
@@ -1207,12 +1236,10 @@ pub(super) mod type_nagara {
             n as u64
         }
 
-        fn spawn_for_despawn(fx: &mut Fixture, n: usize, types: usize) -> u64 {
-            fx.entities.reserve(n);
-            for i in 0..n {
-                fx.entities.push(NAGARA_CREATE[varying_type(i, types)](&mut fx.world, true));
-            }
-            n as u64
+        fn spawn_for_despawn(fx: &mut Fixture, n: usize, types: usize, layout: Layout) -> u64 {
+            spawn_despawn_fixture(&mut fx.entities, n, types, layout, |ty| {
+                NAGARA_CREATE[ty](&mut fx.world, true)
+            })
         }
 
         fn despawn(fx: &mut Fixture, n: usize) -> u64 {
