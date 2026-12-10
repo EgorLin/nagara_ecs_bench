@@ -23,7 +23,7 @@ pinned_core = 2
 
 [[arms]]
 name = "nagara_ecs"
-version = "0.2.0"
+version = "0.2.1"
 role = "subject"
 storage_model = "IBH columns (inverted hierarchical bitmap, 256-slot pages)"
 per_entity_add_remove = "yes (EntityMut::set/delete)"

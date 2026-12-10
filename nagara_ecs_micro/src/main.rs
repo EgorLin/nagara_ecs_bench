@@ -1,4 +1,4 @@
-//! Gate 0 micro-benchmark harness for `nagara_ecs` (crates.io 0.2.0).
+//! Micro-benchmark harness for `nagara_ecs`.
 //!
 //! Lightweight standalone crate: the only dependency is `nagara_ecs`, so a
 //! release build takes seconds instead of the full cross-framework tree.

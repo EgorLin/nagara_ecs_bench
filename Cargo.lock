@@ -795,13 +795,13 @@ dependencies = [
 
 [[package]]
 name = "nagara_ecs"
-version = "0.2.0"
+version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e4069129c08d4dd5b214469615e95087ac65da55df76e1a29a6ed2d3e82da7b3"
+checksum = "c70ba0584124d67de49d320395007ce6e56df5befe6a68da07180f054052c05e"
 
 [[package]]
 name = "nagara_ecs_bench"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bevy_ecs",
  "bevy_tasks",
@@ -814,7 +814,7 @@ dependencies = [
 
 [[package]]
 name = "nagara_ecs_micro"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nagara_ecs",
 ]
