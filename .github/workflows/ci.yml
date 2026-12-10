@@ -58,7 +58,7 @@ jobs:
           --arms nagara_ecs,hecs --csv /tmp/smoke-spawn.csv
       - name: Iteration smoke probe
         run: >
-          cargo run --release -- --family iteration --workload read_components
+          cargo run --release -- --family read --workload read_components
           --entities 10000 --components 2 --types 1 --protocol probe
           --arms nagara_ecs,hecs --csv /tmp/smoke-read.csv
       - name: Verify smoke CSVs are non-empty
