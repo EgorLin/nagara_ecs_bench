@@ -38,23 +38,23 @@
   <text class="ptitle" x="26.0" y="103.0">read_changed (N=100k)</text>
   <text class="pcfg" x="474.0" y="103.0" text-anchor="end">ns/entity</text>
   <line class="grid" x1="60.0" y1="222.0" x2="472.0" y2="222.0"/>
-  <text class="yaxis" x="55.0" y="225.0" text-anchor="end">0.250</text>
+  <text class="yaxis" x="55.0" y="225.0" text-anchor="end">0.300</text>
   <line class="grid" x1="60.0" y1="188.0" x2="472.0" y2="188.0"/>
-  <text class="yaxis" x="55.0" y="191.0" text-anchor="end">0.500</text>
+  <text class="yaxis" x="55.0" y="191.0" text-anchor="end">0.600</text>
   <line class="grid" x1="60.0" y1="154.0" x2="472.0" y2="154.0"/>
-  <text class="yaxis" x="55.0" y="157.0" text-anchor="end">0.750</text>
+  <text class="yaxis" x="55.0" y="157.0" text-anchor="end">0.900</text>
   <line class="grid" x1="60.0" y1="120.0" x2="472.0" y2="120.0"/>
-  <text class="yaxis" x="55.0" y="123.0" text-anchor="end">1.00</text>
+  <text class="yaxis" x="55.0" y="123.0" text-anchor="end">1.20</text>
   <line class="base" x1="60.0" y1="256.0" x2="472.0" y2="256.0"/>
   <text class="xaxis" x="101.2" y="269.0" text-anchor="middle">nag</text>
-  <rect x="85.2" y="224.5" width="32.0" height="31.5" rx="2.5" fill="#f59e0b" stroke="#fde68a" stroke-width="1"/>
-  <text class="val-best" x="101.2" y="220.5" text-anchor="middle">0.232</text>
+  <rect x="85.2" y="227.4" width="32.0" height="28.6" rx="2.5" fill="#f59e0b" stroke="#fde68a" stroke-width="1"/>
+  <text class="val-best" x="101.2" y="223.4" text-anchor="middle">0.252</text>
   <text class="xaxis" x="183.6" y="269.0" text-anchor="middle">hecs</text>
   <rect class="missing-box" x="167.6" y="238.0" width="32.0" height="18.0" rx="2"/>
   <text class="missing-txt" x="183.6" y="250.0" text-anchor="middle">—</text>
   <text class="xaxis" x="266.0" y="269.0" text-anchor="middle">bevy</text>
-  <rect x="250.0" y="154.6" width="32.0" height="101.4" rx="2.5" fill="#a78bfa"/>
-  <text class="val" x="266.0" y="150.6" text-anchor="middle">0.746</text>
+  <rect x="250.0" y="140.0" width="32.0" height="116.0" rx="2.5" fill="#a78bfa"/>
+  <text class="val" x="266.0" y="136.0" text-anchor="middle">1.02</text>
   <text class="xaxis" x="348.4" y="269.0" text-anchor="middle">ship</text>
   <rect class="missing-box" x="332.4" y="238.0" width="32.0" height="18.0" rx="2"/>
   <text class="missing-txt" x="348.4" y="250.0" text-anchor="middle">—</text>
@@ -76,14 +76,14 @@
   <text class="xaxis" x="540.0" y="269.0" text-anchor="middle">1k</text>
   <text class="xaxis" x="729.0" y="269.0" text-anchor="middle">10k</text>
   <text class="xaxis" x="918.0" y="269.0" text-anchor="middle">100k</text>
-  <polyline points="540.0,138.8 729.0,192.0 918.0,188.4" fill="none" stroke="#a78bfa" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="540.0" cy="138.8" r="3.2" fill="#0d1117" stroke="#a78bfa" stroke-width="1.8"/>
-  <circle cx="729.0" cy="192.0" r="3.2" fill="#a78bfa"/>
-  <circle cx="918.0" cy="188.4" r="3.2" fill="#a78bfa"/>
-  <polyline points="540.0,224.0 729.0,234.9 918.0,235.0" fill="none" stroke="#f59e0b" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="540.0" cy="224.0" r="3.8" fill="#0d1117" stroke="#f59e0b" stroke-width="1.8"/>
-  <circle cx="729.0" cy="234.9" r="3.8" fill="#f59e0b"/>
-  <circle cx="918.0" cy="235.0" r="3.8" fill="#f59e0b"/>
-  <text class="end-lbl" x="924.0" y="191.4" fill="#a78bfa">0.746</text>
-  <text class="end-lbl" x="924.0" y="238.0" fill="#f59e0b">0.232</text>
+  <polyline points="540.0,155.5 729.0,164.7 918.0,163.2" fill="none" stroke="#a78bfa" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="540.0" cy="155.5" r="3.2" fill="#a78bfa"/>
+  <circle cx="729.0" cy="164.7" r="3.2" fill="#a78bfa"/>
+  <circle cx="918.0" cy="163.2" r="3.2" fill="#a78bfa"/>
+  <polyline points="540.0,219.6 729.0,231.6 918.0,233.1" fill="none" stroke="#f59e0b" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="540.0" cy="219.6" r="3.8" fill="#f59e0b"/>
+  <circle cx="729.0" cy="231.6" r="3.8" fill="#f59e0b"/>
+  <circle cx="918.0" cy="233.1" r="3.8" fill="#f59e0b"/>
+  <text class="end-lbl" x="924.0" y="166.2" fill="#a78bfa">1.02</text>
+  <text class="end-lbl" x="924.0" y="236.1" fill="#f59e0b">0.252</text>
 </svg>
